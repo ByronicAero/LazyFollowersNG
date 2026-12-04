@@ -53,6 +53,12 @@ namespace LF
         bool                    preSummon = false;  // NG (user): "Pre Summon" - a new game brings the kept follower to the player
         std::vector<RE::FormID> dress;  // (142, user: gear off after Storage / summon) worn before our move rebuilt its 3D - put back after (co-save DRES)
         bool                    home = false;  // NG (user): a taken-over NPC sent home by Storage (no Storage button) until a summon (co-save HOME)
+        // NG (user: Vicky kept following after Storage): the follower system Storage dismissed a taken-over NPC from -
+        // Summon NPC recruits it there again (co-save RJIN). Kind 0 = none, 1 = NFF RecruitFollower, 2 = quest script SetFollower.
+        std::uint8_t            rejoinKind = 0;
+        RE::FormID              rejoinQuest = 0;
+        std::string             rejoinScript;
+        std::string             rejoinAlias;  // kind 2: the alias property that held it (must be free for the re-recruit)
         std::string             erinPreset;  // NG (user): Erin race extra preset "<file>.ini" in Data/SKSE/Plugins/ErinRace/Preset ("" = none)
         // NG 1.2 (user, like PROTEUS): a real NPC of the game (e.g. Sofia) instead of a Lazy Followers slot actor -
         // made by Apply Settings when a slot gets a modded voice whose own NPC is in the game. It gets preset, race

@@ -158,7 +158,16 @@ namespace Files
         return p;
     }
 
-    std::vector<std::string> ListPresets() { return ListFiles(PresetFolder(), ".jslot"); }
+    // NG (user: "hide these as well"): ShowRaceMenu NPC keeps its working files in the same folder, all named SRMNPC_...
+    // (undo steps, race-switch looks, NPC own looks) - left out of our lists, files untouched (Hide would break that mod).
+    bool IsShowRaceMenuFile(const std::string& a_file) { return Lower(a_file).starts_with("srmnpc_"); }
+
+    std::vector<std::string> ListPresets()
+    {
+        auto out = ListFiles(PresetFolder(), ".jslot");
+        std::erase_if(out, IsShowRaceMenuFile);
+        return out;
+    }
 
     // NG (user): the Erin race's extra presets (its own .ini: extra tints, eye colour set, skin, head-part adjust).
     std::vector<std::string> ListErinPresets() { return ListFiles("Data/SKSE/Plugins/ErinRace/Preset", ".ini"); }
@@ -191,8 +200,9 @@ namespace Files
 
     // NG fix (Erin limit): an Erin preset that only sets back what Erin keeps after the preset is off - every head-part
     // slot a_oldPreset moved, neutral (position / rotation 0, scale 1, pivot 0, no mirror), and TriMorphType Default.
-    // Old preset gone: the slots of every preset in ErinRace/Preset. Written to Data/SKSE/Plugins/LazyFollowersNG/
-    // ErinReset.ini (MO2: Overwrite); returns the name Erin takes (relative to Data/SKSE/Plugins), "" when no slot.
+    // Old preset gone: the slots of every preset in ErinRace/Preset. Written to Data/SKSE/Plugins/LazyFollowers/
+    // ErinReset.ini (MO2: Overwrite; user: one folder, was LazyFollowersNG/); returns the name Erin takes (relative to
+    // Data/SKSE/Plugins), "" when no slot.
     std::string ErinResetPreset(const std::string& a_oldPreset)
     {
         const std::filesystem::path folder = "Data/SKSE/Plugins/ErinRace/Preset";
@@ -208,7 +218,7 @@ namespace Files
         if (slots.empty()) {
             return {};
         }
-        const std::filesystem::path out = "Data/SKSE/Plugins/LazyFollowersNG";
+        const std::filesystem::path out = "Data/SKSE/Plugins/LazyFollowers";
         std::filesystem::create_directories(out, ec);
         std::ofstream file(out / "ErinReset.ini", std::ios::trunc);
         if (!file) {
@@ -222,7 +232,7 @@ namespace Files
         }
         file << "\n\nTriMorphType = Default\n";
         file.close();
-        return file ? "LazyFollowersNG\\ErinReset.ini" : std::string{};
+        return file ? "LazyFollowers\\ErinReset.ini" : std::string{};
     }
 
     // NG (user crash 2026-11-12: Mu Dynamic NPC Replacer put its preset on Sofia while she was our Override): its MCM's
@@ -303,7 +313,7 @@ namespace Files
     {
         std::vector<std::string> out;
         for (auto& f : ListFiles(PresetFolder(), ".hidden")) {
-            if (Lower(f).find(".jslot.") != std::string::npos) {
+            if (Lower(f).find(".jslot.") != std::string::npos && !IsShowRaceMenuFile(f)) {
                 out.push_back(f);
             }
         }
@@ -407,10 +417,11 @@ namespace Files
     // preset's sculpt data and custom face morphs per base NPC and puts them on every head it builds; ClearPreset and
     // no Papyrus function removes them - only a new preset apply does (PresetInterface::ApplyPreset: EraseSculptData,
     // EraseMorphData, then the preset's). This writes an empty preset (no head parts, morphs, sculpt, tints) for that.
-    // Data/SKSE/Plugins/CharGen/LazyFollowersNG/Clean.jslot - not in Exported, so it is not in the Preset list.
+    // Data/SKSE/Plugins/CharGen/LazyFollowers/Clean.jslot (user: one folder name, was CharGen/LazyFollowersNG/) - not in
+    // Exported, so it is not in the Preset list. One file for every follower: it holds nothing of any of them.
     std::string CleanPresetKey()
     {
-        static const std::filesystem::path file = "Data/SKSE/Plugins/CharGen/LazyFollowersNG/Clean.jslot";
+        static const std::filesystem::path file = "Data/SKSE/Plugins/CharGen/LazyFollowers/Clean.jslot";
         std::error_code                    ec;
         if (!std::filesystem::exists(file, ec)) {
             nlohmann::json j = { { "version", { { "signature", 1163086675u }, { "formatVersion", 3 } } },  // 'SKSE', as RaceMenu writes it
@@ -421,7 +432,7 @@ namespace Files
                 return {};
             }
         }
-        return "../LazyFollowersNG/Clean";  // CharGen.LoadCharacterEx adds SKSE\Plugins\CharGen\Exported\ + .jslot
+        return "../LazyFollowers/Clean";  // CharGen.LoadCharacterEx adds SKSE\Plugins\CharGen\Exported\ + .jslot
     }
 
     // The preset's "actor" / "hairColor". NG cleanup: cached per file and its write time (it was parsed from the

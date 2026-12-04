@@ -2075,6 +2075,7 @@ namespace LF
             RE::TESQuest* quest;
             std::string   script;
             std::uint32_t params;  // 0 or 2 (Int iMessage = -1 = no message, Int iSayLine = 0 = no line)
+            std::string   alias;   // the ReferenceAlias property that holds the actor (Store: free again before a re-recruit)
         };
 
         std::vector<DismissCall> FindOwnDismiss(RE::Actor* a_actor)
@@ -2110,7 +2111,8 @@ namespace LF
                     // (127b, user: (127) did nothing - Sofia was no player teammate, so nothing was checked) only a
                     // script whose ReferenceAlias property holds a_actor (its follower alias, Sofia: pFollowerAlias):
                     // filling it = recruited in that mod, and DismissFollower acts on that alias
-                    bool holds = false;
+                    bool        holds = false;
+                    std::string holdProp;
                     for (auto type = obj ? obj->GetTypeInfo() : nullptr; type && !holds; type = type->GetParent()) {
                         auto props = type->GetPropertyIter();
                         for (std::uint32_t i = 0; props && i < type->GetNumProperties() && !holds; ++i) {
@@ -2118,6 +2120,9 @@ namespace LF
                             if (var && var->IsObject()) {  // (Unpack: a None object gives nullptr)
                                 auto alias = var->Unpack<RE::BGSRefAlias*>();
                                 holds = alias && alias->GetActorReference() == a_actor;
+                                if (holds) {
+                                    holdProp = props[i].name.c_str();
+                                }
                             }
                         }
                     }
@@ -2141,7 +2146,7 @@ namespace LF
                                 ints = ints && ptype.GetRawType() == RE::BSScript::TypeInfo::RawType::kInt;
                             }
                             if (n == 0 || (n == 2 && ints)) {
-                                out.push_back({ quest, obj->GetTypeInfo()->GetName(), n });
+                                out.push_back({ quest, obj->GetTypeInfo()->GetName(), n, holdProp });
                             } else {
                                 logger::info("{} - {}.DismissFollower has {} parameters - not called", DisplayName(a_actor), obj->GetTypeInfo()->GetName(), n);
                             }
@@ -2273,17 +2278,85 @@ namespace LF
                 g_followerFaction ? a_actor->GetFactionRank(g_followerFaction, false) : -9, quests.empty() ? "none" : quests);
         }
 
+        // NG (user: Vicky = taken-over Cubbi kept following after Storage; log 2026-11-28: she was in NFF's aliases, not in
+        // DialogueFollower) Nether's Follower Framework keeps its followers in its own quests - FindOwnDismiss does not
+        // find them (no single follower alias property, and NFF's dismiss is RemoveFollower). NFF 2.8.6 (pex): quest
+        // nwsFollowerController 0x00434F, nwsFollowerControllerScript.RemoveFollower(Actor, Int iMessage, Int iSayLine)
+        // (-1 = no message, 0 = no line: runs RemoveAction at once) and RecruitFollower(Actor) (what NFF's own
+        // DialogueFollowerScript.SetFollower calls). Main thread.
+        constexpr std::string_view kNffFile = "nwsFollowerFramework.esp";
+        constexpr std::string_view kNffScript = "nwsFollowerControllerScript";
+
+        RE::TESQuest* NffController()
+        {
+            auto dh = RE::TESDataHandler::GetSingleton();
+            return dh ? dh->LookupForm<RE::TESQuest>(0x00434F, kNffFile) : nullptr;
+        }
+
+        // a_actor is one of NFF's followers: in its slot faction nwsFF_storedFac (0x0487D2) or in an alias of an NFF quest.
+        bool NffHolds(RE::Actor* a_actor)
+        {
+            auto dh = RE::TESDataHandler::GetSingleton();
+            if (!a_actor || !dh || !NffController()) {
+                return false;
+            }
+            if (auto fac = dh->LookupForm<RE::TESFaction>(0x0487D2, kNffFile); fac && a_actor->IsInFaction(fac)) {
+                return true;
+            }
+            if (auto extra = a_actor->extraList.GetByType<RE::ExtraAliasInstanceArray>()) {
+                RE::BSReadLockGuard lock(extra->lock);
+                for (auto inst : extra->aliases) {
+                    auto file = inst && inst->quest ? inst->quest->GetFile(0) : nullptr;
+                    if (file && _stricmp(std::string(file->GetFilename()).c_str(), kNffFile.data()) == 0) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        // For the log / notice: the quests a_actor fills aliases of, each with its plugin ("" = none).
+        std::string AliasQuests(RE::Actor* a_actor)
+        {
+            std::string out;
+            if (auto extra = a_actor ? a_actor->extraList.GetByType<RE::ExtraAliasInstanceArray>() : nullptr) {
+                RE::BSReadLockGuard lock(extra->lock);
+                for (auto inst : extra->aliases) {
+                    if (inst && inst->quest) {
+                        const char* e = inst->quest->GetFormEditorID();
+                        auto        file = inst->quest->GetFile(0);
+                        out += std::format("{}{} ({})", out.empty() ? "" : ", ", e && *e ? e : "?", file ? std::string(file->GetFilename()) : "?");
+                    }
+                }
+            }
+            return out;
+        }
+
         // Chain steps (before the give-back moves it home): a_actor is dismissed in its own mod when it still
         // follows you there (fills the follower alias of a quest script with DismissFollower) - its own
         // DismissFollower, then teammate off if it still is one.
-        void AddOwnDismiss(Papyrus::Chain& a_chain, RE::Actor* a_actor)
+        // a_nff (taken-over NPCs): NFF's own dismiss first when NFF holds it; Skyrim's DialogueFollower is then left
+        // alone (NFF's version of it calls the same RemoveFollower). a_first (optional): the dismiss that was used -
+        // params 99 = NFF, else the quest call (Store: how Summon NPC recruits it again). Main thread.
+        void AddOwnDismiss(Papyrus::Chain& a_chain, RE::Actor* a_actor, bool a_nff = false, DismissCall* a_first = nullptr)
         {
             if (!a_actor) {
                 return;
             }
-            const auto calls = FindOwnDismiss(a_actor);
+            auto       calls = FindOwnDismiss(a_actor);
             const auto name = DisplayName(a_actor);
             Out(std::format("{} before it leaves you (give-back / storage): {}; {}", name, FollowState(a_actor), WornLog(a_actor)));
+            if (a_nff && NffHolds(a_actor) && Papyrus::HasFunction(kNffScript, "RemoveFollower")) {
+                auto nff = NffController();
+                Out(std::format("{} is an NFF follower - dismissed with {}.RemoveFollower (no message, no line)", name, kNffScript));
+                a_chain.Then([nff, a_actor](Papyrus::Done d) { return Papyrus::CallMethod(nff, kNffScript, "RemoveFollower", d, a_actor, std::int32_t(-1), std::int32_t(0)); });
+                std::erase_if(calls, [](const DismissCall& c) { return c.quest->GetFormID() == 0x000750BA; });  // DialogueFollower
+                if (a_first) {
+                    *a_first = { nff, std::string(kNffScript), 99, {} };
+                }
+            } else if (a_first && !calls.empty()) {
+                *a_first = calls.front();
+            }
             for (auto& c : calls) {
                 Out(std::format("{} still follows you - dismissed with {}.DismissFollower (quest {:08X})", name, c.script, c.quest->GetFormID()));
                 a_chain.Then([c](Papyrus::Done d) {
@@ -2426,7 +2499,7 @@ namespace LF
             const bool shown = a_actor->Is3DLoaded() && !a_actor->IsDisabled();
             g_restoring.insert(a_actor->GetFormID());  // NG: a take-over of it waits until this has finished (Apply)
             WwmUnregister(a_actor->GetFormID());       // NG: out of Walk With Me
-            AddOwnDismiss(*chain, a_actor);            // NG: dismissed in its own mod first (its catch-up brought it back)
+            AddOwnDismiss(*chain, a_actor, true);      // NG: dismissed in its own mod / NFF first (its catch-up brought it back)
             // crash fix: its head is taken away first, the head data swapped while it is gone
             if (shown) {
                 chain->Then([a_actor](Papyrus::Done d) { return Papyrus::CallMethod(a_actor, "ObjectReference", "Disable", d, false); });
@@ -2552,6 +2625,7 @@ namespace LF
                 s.keep = false;
                 s.preSummon = false;
                 s.home = false;
+                s.rejoinKind = 0;  // a removed follower is not recruited again by a later summon
                 s.dress.clear();
                 defRace = s.defaultRace;
                 defSkin = s.defaultSkin;
@@ -2616,12 +2690,20 @@ namespace LF
             if (!a_actor || !a_target) {
                 return;
             }
-            const int slotOf = SlotOfActor(a_actor);
-            bool      active = false;
+            const int    slotOf = SlotOfActor(a_actor);
+            bool         active = false;
+            std::uint8_t rejoinKind = 0;
+            RE::FormID   rejoinQuest = 0;
+            std::string  rejoinScript, rejoinAlias;
             if (slotOf >= 0) {
                 std::lock_guard lock(g_lock);
-                g_slots[slotOf].home = false;  // (141b) a taken-over NPC sent home is back: Storage button again
-                active = g_slots[slotOf].Active();
+                auto&           s = g_slots[slotOf];
+                s.home = false;  // (141b) a taken-over NPC sent home is back: Storage button again
+                active = s.Active();
+                rejoinKind = std::exchange(s.rejoinKind, std::uint8_t(0));
+                rejoinQuest = std::exchange(s.rejoinQuest, 0);
+                rejoinScript = std::exchange(s.rejoinScript, {});
+                rejoinAlias = std::exchange(s.rejoinAlias, {});
             }
             const auto  freeSpot = FreeSpot(a_actor, a_target);  // (145j) not on top of another actor
             const float dx = std::get<0>(freeSpot);
@@ -2659,6 +2741,36 @@ namespace LF
             });
             if (blink) {
                 chain->Then([a_actor](Papyrus::Done d) { return Papyrus::CallMethod(a_actor, "ObjectReference", "Enable", d, false); });
+            }
+            // NG (user: Vicky kept following after Storage): Storage dismissed a taken-over NPC in its follower system
+            // (NFF / its own mod / Skyrim's DialogueFollower) - recruited there again, so it follows you, not only stands here
+            if (auto quest = rejoinKind ? Lookup<RE::TESQuest>(rejoinQuest) : nullptr) {
+                const auto name = DisplayName(a_actor);
+                RE::Actor* holder = nullptr;  // kind 2: SetFollower takes the alias over - not from another follower
+                if (rejoinKind == 2 && !rejoinAlias.empty()) {
+                    auto vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+                    auto policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+                    const auto handle = policy ? policy->GetHandleForObject(quest->GetFormType(), quest) : 0;
+                    RE::BSTSmartPointer<RE::BSScript::Object> obj;
+                    if (policy && handle != policy->EmptyHandle() && vm->FindBoundObject(handle, rejoinScript.c_str(), obj) && obj) {
+                        if (auto var = obj->GetProperty(rejoinAlias.c_str()); var && var->IsObject()) {
+                            auto alias = var->Unpack<RE::BGSRefAlias*>();
+                            holder = alias ? alias->GetActorReference() : nullptr;
+                        }
+                    }
+                }
+                if (holder && holder != a_actor && !holder->IsDead()) {
+                    Out(std::format("{} - not recruited again: {}'s follower alias is held by {} now", name, rejoinScript, DisplayName(holder)));
+                    SetNotice(std::format("{} is here, but {} took the follower place meanwhile - talk to {} to recruit again.", name, DisplayName(holder), name));
+                } else if (rejoinKind == 1) {
+                    Out(std::format("{} - recruited in NFF again ({}.RecruitFollower)", name, rejoinScript));
+                    chain->Then([quest, a_actor](Papyrus::Done d) { return Papyrus::CallMethod(quest, kNffScript, "RecruitFollower", d, a_actor); });
+                } else {
+                    Out(std::format("{} - recruited again ({}.SetFollower)", name, rejoinScript));
+                    chain->Then([quest, a_actor, rejoinScript](Papyrus::Done d) {
+                        return Papyrus::CallMethod(quest, rejoinScript, "SetFollower", d, static_cast<RE::TESObjectREFR*>(a_actor));
+                    });
+                }
             }
             chain->ThenDo([a_actor, a_target, a_then, spot]() {
                 OnMain([a_actor, a_target, a_then, spot]() {
@@ -3131,6 +3243,7 @@ namespace LF
         constexpr std::uint32_t kRecErin = 'ERIN';       // NG (user): ref + Erin Preset file of an active slot
         constexpr std::uint32_t kRecHome = 'HOME';       // (141b): ref of a taken-over NPC sent home by Storage
         constexpr std::uint32_t kRecDress = 'DRES';      // (142): ref + the gear it wore before Storage (put back on its summon)
+        constexpr std::uint32_t kRecRejoin = 'RJIN';     // NG: ref + the follower system Storage dismissed it from (kind, quest, script, alias)
         constexpr std::uint32_t kRecRealText = 'RTXT';  // NG: a real NPC's own reference name data (after its REAL)
         constexpr std::uint32_t kRecOwnGear = 'OWNG';  // NG: ref + a real NPC's own gear taken off at the take-over (after its REAL)
         constexpr std::uint32_t kRecReal = 'REAL';   // NG 1.2: a real NPC entry: ref, base, its own name / race / sex (before SLOT...)
@@ -3274,6 +3387,13 @@ namespace LF
                 if (s.home && s.Active() && s.ref && a_intfc->OpenRecord(kRecHome, kVersion)) {
                     WriteForm(a_intfc, s.ref);
                 }
+                if (s.home && s.rejoinKind && s.Active() && s.ref && a_intfc->OpenRecord(kRecRejoin, kVersion)) {
+                    WriteForm(a_intfc, s.ref);
+                    a_intfc->WriteRecordData(s.rejoinKind);
+                    WriteForm(a_intfc, s.rejoinQuest);
+                    WriteString(a_intfc, s.rejoinScript);
+                    WriteString(a_intfc, s.rejoinAlias);
+                }
                 // NG fix (user: a follower saved naked got her clothes put back on after the load): the remembered list
                 // is from the last preset pass, before you undressed her. A follower that is out in the world (not in
                 // storage, not sent home) saves what it wears NOW - the load's re-dress then puts back only that.
@@ -3329,6 +3449,10 @@ namespace LF
                 s.keep = false;
                 s.preSummon = false;
                 s.home = false;
+                s.rejoinKind = 0;
+                s.rejoinQuest = 0;
+                s.rejoinScript.clear();
+                s.rejoinAlias.clear();
                 s.dress.clear();
                 s.statDefaults.clear();
                 s.spells.clear();
@@ -3670,6 +3794,21 @@ namespace LF
                     auto it = std::find_if(g_slots.begin(), g_slots.end(), [&](const Slot& s) { return ref && s.ref == ref; });
                     if (it != g_slots.end()) {
                         it->home = true;
+                    }
+                } else if (type == kRecRejoin) {
+                    const auto   ref = ReadForm(a_intfc);
+                    std::uint8_t kind = 0;
+                    a_intfc->ReadRecordData(kind);
+                    const auto  quest = ReadForm(a_intfc);
+                    std::string script, alias;
+                    if (ReadString(a_intfc, script) && ReadString(a_intfc, alias) && quest && kind) {
+                        auto it = std::find_if(g_slots.begin(), g_slots.end(), [&](const Slot& s) { return ref && s.ref == ref; });
+                        if (it != g_slots.end()) {
+                            it->rejoinKind = kind;
+                            it->rejoinQuest = quest;
+                            it->rejoinScript = std::move(script);
+                            it->rejoinAlias = std::move(alias);
+                        }
                     }
                 } else if (type == kRecDress) {
                     const auto              ref = ReadForm(a_intfc);
@@ -5957,11 +6096,62 @@ namespace LF
                     g_slots[a_slot].home = true;  // (141b) no Storage button until Summon NPC brings it back
                 }
                 WwmUnregister(actor->GetFormID());
-                auto chain = Papyrus::Chain::Make();
-                AddOwnDismiss(*chain, actor);
+                auto        chain = Papyrus::Chain::Make();
+                DismissCall used{ nullptr, {}, 0, {} };
+                // (user: "fix both") NFF's dismiss swaps the outfit (SwitchDismiss -> switchOutfit: blank outfit, then the
+                // one it saved at the recruit) - the outfit she has now and what she wears go back on right after it
+                auto npc = actor->GetActorBase();
+                auto outfit = npc ? npc->defaultOutfit : nullptr;
+                AddOwnDismiss(*chain, actor, true, &used);
+                {
+                    std::lock_guard lock(g_lock);
+                    auto&           s = g_slots[a_slot];
+                    s.rejoinKind = 0;
+                    s.rejoinQuest = 0;
+                    s.rejoinScript.clear();
+                    s.rejoinAlias.clear();
+                    if (used.quest && used.params == 99) {
+                        s.rejoinKind = 1;
+                    } else if (used.quest && Papyrus::HasFunction(used.script, "SetFollower")) {
+                        s.rejoinKind = 2;
+                        s.rejoinAlias = used.alias;
+                    }
+                    if (s.rejoinKind) {
+                        s.rejoinQuest = used.quest->GetFormID();
+                        s.rejoinScript = used.script;
+                    }
+                }
                 chain->ThenDo([actor, name]() { OnMain([actor, name]() { Out(std::format("{} - after its dismiss: {}", name, WornLog(actor))); }); });  // diagnostics (gear)
+                chain->Then([actor, outfit, name](Papyrus::Done d) {
+                    auto n = actor->GetActorBase();
+                    if (!outfit || !n || n->defaultOutfit == outfit) {
+                        return false;
+                    }
+                    Out(std::format("{} - its dismiss changed the outfit: {:08X} set back", name, outfit->GetFormID()));
+                    return Papyrus::CallMethod(actor, "Actor", "SetOutfit", d, outfit, false);
+                });
+                chain->Then([a_slot, actor](Papyrus::Done d) {  // on the main thread, finished before the move home
+                    OnMain([a_slot, actor, d]() {
+                        if (actor->Is3DLoaded() && !actor->IsDisabled()) {
+                            Redress(a_slot);                    // what she wore before the dismiss
+                            RememberWorn(a_slot, actor, true);  // and again for the summon (Redress used the list up)
+                        }
+                        d(Papyrus::Variable{});
+                    });
+                    return true;
+                });
                 chain->Then([actor](Papyrus::Done d) { return Papyrus::CallMethod(actor, "ObjectReference", "MoveToMyEditorLocation", d); });
-                chain->ThenDo([name]() { Out(std::format("{} sent home (taken over - look and settings kept)", name)); });
+                chain->ThenDo([actor, name]() {
+                    OnMain([actor, name]() {
+                        Out(std::format("{} sent home (taken over - look and settings kept); {}", name, FollowState(actor)));
+                        // a follower system we could not dismiss her from (one we do not know) may bring her back
+                        const bool follows = actor->IsPlayerTeammate() || (g_followerFaction && actor->GetFactionRank(g_followerFaction, false) >= 0);
+                        if (const auto quests = AliasQuests(actor); follows && !quests.empty()) {
+                            Out(std::format("{} may still follow you - still held by {}", name, quests));
+                            SetNotice(std::format("{} may still follow you: still held by {} - dismiss in that mod's dialogue.", name, quests));
+                        }
+                    });
+                });
                 chain->Run();
                 SetNotice(std::format("{} went home - everything kept (still taken over). Summon NPC brings it back.", name));
                 return;
