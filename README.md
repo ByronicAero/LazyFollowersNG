@@ -128,3 +128,4 @@ CommonLibSSE-NG, spdlog, nlohmann-json, rapidcsv and zlib are downloaded on the 
 
 - [LazyGirl](https://www.nexusmods.com/profile/LazyGirl?gameId=1704), creator of [Lazy Followers](https://www.nexusmods.com/skyrimspecialedition/mods/43312): the original mod, its esp, and the scripts and MCM this plugin re-implements.
 - CommonLibSSE-NG, SKSE, SKSE Menu Framework, RaceMenu, Erin Race (its extra preset interface).
+- Written with the help of Claude (Anthropic), an AI assistant.
