@@ -2301,12 +2301,23 @@ namespace Menu
 
             // NG (user): the every-item inventory lists as options (game 1.6.1170 only)
             Section("Inventory");
+            // NG 1.5.5 (user): ShowRaceMenu NPC's Full Inventory boxes decide when it is installed (it skips our list hooks)
+            const bool srmnpc = GetModuleHandleW(L"ShowRaceMenuNPC.dll") != nullptr;
+            if (srmnpc) {
+                TextDisabled("ShowRaceMenu NPC is installed - it handles Full Inventory (its Logging page > Options).");
+                if (IsItemHovered()) {
+                    SolidTooltip("ShowRaceMenu NPC has the same Full Inventory Player / NPC boxes and its own decide:\n"
+                                 "these two do nothing while it is installed, so they are greyed out.");
+                }
+            }
+            BeginDisabled(srmnpc);
             FlagRow("Full Inventory Player", "Your inventory (Tab / I, and your side of Open Inventory) lists every item you carry,\n"
                                              "also non-playable ones (skins, mod items). Off: the game's normal list.",
                 LF::FullInventoryPlayer(), LF::SetFullInventoryPlayer);
             FlagRow("Full Inventory NPC", "The NPC's side of Open Inventory lists every item it carries, also its worn outfit pieces\n"
                                           "and non-playable items. Off: the game's normal list (like a follower's trade).",
                 LF::FullInventoryNPC(), LF::SetFullInventoryNPC);
+            EndDisabled();
 
             std::error_code ec;
             Section("Config Data", "Voices, races and the 10 combat styles (Data/SKSE/Plugins/LazyFollowers/LazyFollowersConfig.json).");
@@ -2373,6 +2384,10 @@ namespace Menu
                                         "selected in the console, is ticked first. You ticked: your own inventory. The Nearby Actors window\n"
                                         "stays open - tick another actor there to switch. Closes the Lazy Followers window first.",
                 Hotkey::Key::kOpenInventory, LF::OpenInventoryKey(), LF::SetOpenInventoryKey);
+            HotkeyRow("Equip / Unequip Key", "Hold it and click an item (or press Take / Give) in an NPC's trade window: on the NPC's side the NPC puts it\n"
+                                             "on / takes it off, on your side it is given to the NPC and put on. Weapons, armor, ammo, torches.\n"
+                                             "Ctrl, Shift or Alt alone can be used. Ctrl by default; Clear = off.",
+                Hotkey::Key::kEquipKey, LF::EquipKey(), LF::SetEquipKey);  // NG 1.5.5
             HotkeyRow("Nearby Actors Window", "Opens / closes Nearby Actors (scan, the actor list, Save Actor Preset) in a small window of its own,\n"
                                               "without the SKSE menu. Opening it scans once. Esc or the window's X closes it.",
                 Hotkey::Key::kNearbyWindow, LF::NearbyWindowKey(), LF::SetNearbyWindowKey);

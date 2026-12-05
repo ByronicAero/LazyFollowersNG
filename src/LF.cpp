@@ -170,6 +170,7 @@ namespace LF
         std::atomic<std::uint64_t> g_savePresetKey{ 0 };  // Save Player Preset hotkey, same layout
         std::atomic<std::uint64_t> g_openInvKey{ 0 };     // NG (user): Open Inventory hotkey, same layout
         std::atomic<std::uint64_t> g_nearbyWinKey{ 0 };   // NG (user): Nearby Actors Window hotkey, same layout
+        std::atomic<std::uint64_t> g_equipKey{ VK_CONTROL };  // NG 1.5.5 (user): Equip / Unequip Key, same layout; Ctrl by default
         std::shared_ptr<const Lists> g_lists = std::make_shared<Lists>();
 
         std::atomic<bool>     g_inGame{ false };
@@ -3516,6 +3517,8 @@ namespace LF
             j["OpenInventoryKey"] = { { "VirtualKey", openInv.vk }, { "Mods", openInv.mods } };
             const auto nearbyWin = NearbyWindowKey();
             j["NearbyWindowKey"] = { { "VirtualKey", nearbyWin.vk }, { "Mods", nearbyWin.mods } };
+            const auto equipKey = EquipKey();
+            j["EquipKey"] = { { "VirtualKey", equipKey.vk }, { "Mods", equipKey.mods } };
             Files::WriteJson(Files::SettingsFile(), j);
         }
 
@@ -3524,7 +3527,7 @@ namespace LF
         {
             for (auto [name, store] : { std::pair{ "OpenWindowKey", &g_openKey }, std::pair{ "SummonKey", &g_summonKey }, std::pair{ "SummonAllKey", &g_summonAllKey }, std::pair{ "StoreKey", &g_storeKey },
                                          std::pair{ "SavePresetKey", &g_savePresetKey }, std::pair{ "OpenInventoryKey", &g_openInvKey },
-                                         std::pair{ "NearbyWindowKey", &g_nearbyWinKey } }) {
+                                         std::pair{ "NearbyWindowKey", &g_nearbyWinKey }, std::pair{ "EquipKey", &g_equipKey } }) {
                 if (auto v = Files::Find(a_j, name); v && v->is_object()) {
                     KeyBinding k;
                     if (auto vk = Files::Find(*v, "VirtualKey"); vk && vk->is_number_unsigned()) {
@@ -5066,6 +5069,18 @@ namespace LF
         SaveSettings();
     }
 
+    KeyBinding EquipKey()
+    {
+        const auto v = g_equipKey.load();
+        return { static_cast<std::uint32_t>(v & 0xFFFFFFFF), static_cast<std::uint32_t>(v >> 32) };
+    }
+
+    void SetEquipKey(KeyBinding a_key)
+    {
+        g_equipKey = static_cast<std::uint64_t>(a_key.vk) | (static_cast<std::uint64_t>(a_key.mods) << 32);
+        SaveSettings();
+    }
+
     KeyBinding NearbyWindowKey()
     {
         const auto v = g_nearbyWinKey.load();
@@ -5939,6 +5954,102 @@ namespace LF
             return g_itemTest(a_entry) || (g_fullInvPlayer.load() && ShowAnyway(a_entry));  // NG (user): Settings > Full Inventory Player
         }
 
+        // NG 1.5.5 (user, from ShowRaceMenu NPC 0.5.7; idea from Follower Equip Control, GPLv3 - no code copied):
+        // Equip / Unequip Key + click (or Take / Give) in a living NPC's trade window: the NPC's side = the NPC puts the
+        // weapon / armor / ammo / torch on or takes it off (no transfer); your side = given, then put on. Hooked at the
+        // ContainerMenu transfer's (ID 51141) 3 calls: 51132+0xD4, 51133+0xCD, 51153+0xCF. a_mode 0 = yours -> NPC,
+        // 1 = NPC -> yours. Just equips - the NPC's AI / outfit may put its own gear back later.
+        using TransferFn = bool (*)(RE::ContainerMenu*, RE::TESBoundObject**, std::uint16_t, std::uint8_t);
+        TransferFn g_transfer[3] = {};  // what each transfer call went to
+
+        // Weapons, armor, ammo, torches.
+        bool Equippable(RE::TESBoundObject* a_obj)
+        {
+            return a_obj && (a_obj->IsWeapon() || a_obj->IsArmor() || a_obj->IsAmmo() || a_obj->GetFormType() == RE::FormType::Light);
+        }
+
+        // The Equip / Unequip Key (+ its Ctrl / Shift / Alt) held now; keyboard only (a gamepad menu: never).
+        bool EquipKeyDown(RE::ContainerMenu* a_menu)
+        {
+            auto&        root = a_menu->GetRuntimeData().root;
+            RE::GFxValue v;
+            if (root.IsObject() && root.GetMember("_platform", &v) && v.IsNumber() && v.GetNumber() != 0.0) {
+                return false;
+            }
+            const auto b = EquipKey();
+            const auto down = [](int a_vk) { return (GetAsyncKeyState(a_vk) & 0x8000) != 0; };
+            return b.IsSet() && b.vk < 256 && down(static_cast<int>(b.vk)) && (!(b.mods & kModCtrl) || down(VK_CONTROL)) &&
+                   (!(b.mods & kModShift) || down(VK_SHIFT)) && (!(b.mods & kModAlt) || down(VK_MENU));
+        }
+
+        // The living NPC whose trade window a_menu is (NPC mode, or opened by Open Inventory), else null.
+        RE::Actor* TradeActor(RE::ContainerMenu* a_menu)
+        {
+            auto ref = RE::TESObjectREFR::LookupByHandle(RE::ContainerMenu::GetTargetRefHandle());
+            auto actor = ref ? ref->As<RE::Actor>() : nullptr;
+            if (!actor || actor->IsPlayerRef() || actor->IsDead()) {
+                return nullptr;
+            }
+            const bool ours = g_invShowAll.load() && actor->GetFormID() == g_invActor.load();
+            return ours || a_menu->GetContainerMode() == RE::ContainerMenu::ContainerMode::kNPCMode ? actor : nullptr;
+        }
+
+        // a_actor's entry for a_obj: count and worn.
+        std::pair<std::int32_t, bool> Holding(RE::Actor* a_actor, RE::TESBoundObject* a_obj)
+        {
+            const auto inv = a_actor->GetInventory([a_obj](RE::TESBoundObject& o) { return &o == a_obj; });
+            const auto it = inv.find(a_obj);
+            return it == inv.end() ? std::pair{ 0, false } : std::pair{ it->second.first, it->second.second && it->second.second->IsWorn() };
+        }
+
+        // Next frame: both lists of the open trade window rebuilt (worn marks; ItemList update ID 51031).
+        void RefreshTradeLists(RE::FormID a_actor)
+        {
+            SKSE::GetTaskInterface()->AddTask([a_actor]() {
+                auto ui = RE::UI::GetSingleton();
+                auto menu = ui ? ui->GetMenu<RE::ContainerMenu>() : nullptr;
+                auto list = menu ? menu->GetRuntimeData().itemList : nullptr;
+                auto actor = RE::TESForm::LookupByID<RE::Actor>(a_actor);
+                if (!list || !actor) {
+                    return;
+                }
+                using UpdateFn = std::uint64_t (*)(RE::ItemList*, RE::Actor*);
+                static const auto update = reinterpret_cast<UpdateFn>(REL::ID(51031).address());
+                update(list, actor);
+                update(list, RE::PlayerCharacter::GetSingleton());
+            });
+        }
+
+        // One transfer call, hooked (I = which of the 3 calls).
+        template <std::size_t I>
+        bool TransferHook(RE::ContainerMenu* a_menu, RE::TESBoundObject** a_item, std::uint16_t a_count, std::uint8_t a_mode)
+        {
+            auto obj = a_item ? *a_item : nullptr;
+            auto actor = a_menu && a_count && a_mode <= 1 && Equippable(obj) && EquipKeyDown(a_menu) ? TradeActor(a_menu) : nullptr;
+            if (!actor) {
+                return g_transfer[I](a_menu, a_item, a_count, a_mode);
+            }
+            auto eq = RE::ActorEquipManager::GetSingleton();
+            if (a_mode == 1) {  // the NPC's side: on / off, no transfer
+                if (Holding(actor, obj).second) {
+                    eq->UnequipObject(actor, obj, nullptr, 1, nullptr, false, false, true, true);
+                    Out(std::format("{} {:08X} took off {} (Equip / Unequip Key)", actor->GetName(), actor->GetFormID(), obj->GetName()));
+                } else {
+                    eq->EquipObject(actor, obj, nullptr, 1, nullptr, false, false, true, true);
+                    Out(std::format("{} {:08X} put on {} (Equip / Unequip Key)", actor->GetName(), actor->GetFormID(), obj->GetName()));
+                }
+                RefreshTradeLists(actor->GetFormID());
+                return false;
+            }
+            const bool given = g_transfer[I](a_menu, a_item, a_count, a_mode);  // your side: give it, then put it on
+            if (Holding(actor, obj).first > 0) {
+                eq->EquipObject(actor, obj, nullptr, 1, nullptr, false, false, true, true);
+                Out(std::format("{} {:08X} got and put on {} (Equip / Unequip Key)", actor->GetName(), actor->GetFormID(), obj->GetName()));
+                RefreshTradeLists(actor->GetFormID());
+            }
+            return given;
+        }
+
         // True when a_at holds "call a_target" (rel32) - nobody else patched it.
         bool IsCallTo(std::uintptr_t a_at, std::uintptr_t a_target)
         {
@@ -6002,6 +6113,23 @@ namespace LF
             logger::info("Open Inventory: game {} is not 1.6.1170 - the inventory shows the game's normal list", runtime.string("."sv));
             return;
         }
+        // NG 1.5.5 (first, so a changed filter call below does not stop it): the Equip / Unequip Key - the transfer's 3 calls (each must still be an E8 call; another plugin's = chained)
+        const std::uintptr_t trSites[] = { REL::ID(51132).address() + 0xD4, REL::ID(51133).address() + 0xCD, REL::ID(51153).address() + 0xCF };
+        bool                 trOk = true;
+        for (auto at : trSites) {
+            trOk = trOk && *reinterpret_cast<const std::uint8_t*>(at) == 0xE8;
+        }
+        if (trOk) {
+            SKSE::AllocTrampoline(std::size(trSites) * 14);
+            g_transfer[0] = reinterpret_cast<TransferFn>(SKSE::GetTrampoline().write_call<5>(trSites[0], TransferHook<0>));
+            g_transfer[1] = reinterpret_cast<TransferFn>(SKSE::GetTrampoline().write_call<5>(trSites[1], TransferHook<1>));
+            g_transfer[2] = reinterpret_cast<TransferFn>(SKSE::GetTrampoline().write_call<5>(trSites[2], TransferHook<2>));
+            logger::info("Equip / Unequip Key: hooked the ContainerMenu transfer (3 calls{}) - key + click equips on the NPC in its trade window",
+                IsCallTo(trSites[0], REL::ID(51141).address()) ? "" : ", another plugin's hook chained");
+        } else {
+            logger::warn("Equip / Unequip Key: a ContainerMenu transfer call is not a plain call (another mod?) - not available");
+        }
+
         const auto           filter = REL::ID(51171).address();
         const std::uintptr_t sites[] = { REL::ID(51156).address() + 0xA6, REL::ID(51157).address() + 0xA8 };
         for (auto at : sites) {

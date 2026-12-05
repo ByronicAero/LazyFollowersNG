@@ -16,7 +16,8 @@ namespace Hotkey
         kStore,          // NG (user): sends a follower to storage, its settings kept
         kSavePreset,
         kOpenInventory,  // NG (user): the inventory of the actor ticked in Settings > Nearby Actors
-        kNearbyWindow    // NG (user): opens / closes the Nearby Actors window
+        kNearbyWindow,   // NG (user): opens / closes the Nearby Actors window
+        kEquipKey        // NG 1.5.5 (user): held while clicking in an NPC's trade window (never fires on its own)
     };
 
     void        Start();                               // kPostLoad: starts the key reader thread

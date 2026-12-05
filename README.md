@@ -3,7 +3,7 @@
 An SKSE plugin that replaces [Lazy Followers](https://www.nexusmods.com/skyrimspecialedition/mods/43312) 0.42.3 by [LazyGirl](https://www.nexusmods.com/profile/LazyGirl?gameId=1704): its Papyrus scripts and MCM are now C++ and **SKSE Menu Framework** pages.
 It uses its own modified copy of `LazyFollowers.esp` and the same files and folders as the original mod, so presets, NPC files and the config carry over.
 
-Version 1.5.4. Built and tested on Skyrim **AE 1.6.1170**. It uses CommonLibSSE-NG with Address Library, so other SE / AE versions may load it, but they are not tested, and four parts only run on 1.6.1170: the talk-menu part of modded follower voices (greetings / answers in the talk menu), clearing a taken-over NPC's race-change face on Remove, the inventory lists that show every item, and Keep Clothes.
+Version 1.5.5. Built and tested on Skyrim **AE 1.6.1170**. It uses CommonLibSSE-NG with Address Library, so other SE / AE versions may load it, but they are not tested, and four parts only run on 1.6.1170: the talk-menu part of modded follower voices (greetings / answers in the talk menu), clearing a taken-over NPC's race-change face on Remove, the inventory lists that show every item, and Keep Clothes.
 
 ## Requirements
 
@@ -53,7 +53,8 @@ Stats, Combat Styles and Settings have a search box at the top.
 
 - Open Inventory (hotkey) on an NPC lists everything it carries, also items the game hides: non-playable items (skins, body / physics add-ons, mod items) and its outfit pieces. Your side of that trade window lists everything too. Chests, looting, pickpocketing and trading through dialogue stay as in the game.
 - Your own inventory (Tab / I, or Open Inventory on yourself) always lists every item, non-playable ones included.
-- Settings > Inventory: Full Inventory Player and Full Inventory NPC turn either part off (back to the game's normal lists).
+- Settings > Inventory: Full Inventory Player and Full Inventory NPC turn either part off (back to the game's normal lists). With ShowRaceMenu NPC installed, its own Full Inventory boxes decide and these two are greyed out.
+- Equip / Unequip Key (Settings > Hotkey, Ctrl by default): hold it and click an item (or Take / Give) in a living NPC's trade window. On the NPC's side the NPC puts the weapon / armor / ammo / torch on or takes it off; on your side it is given and put on. The NPC may switch back to its own outfit later.
 - Taking a follower's outfit pieces makes the game put her outfit back on her.
 
 **Modded follower voices**

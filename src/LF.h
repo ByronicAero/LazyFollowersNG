@@ -258,6 +258,8 @@ namespace LF
     void       SetOpenInventoryKey(KeyBinding a_key);
     KeyBinding NearbyWindowKey();   // NG (user): Nearby Actors Window hotkey - Nearby Actors in a window of its own
     void       SetNearbyWindowKey(KeyBinding a_key);
+    KeyBinding EquipKey();          // NG 1.5.5 (user): Equip / Unequip Key - held while clicking in an NPC's trade window (Ctrl default)
+    void       SetEquipKey(KeyBinding a_key);
     void       LoadEarlySettings();  // kPostLoad: the hotkey + table widths from the settings file (no game needed)
 
     // ---- follower actions (queued to the main thread) ----

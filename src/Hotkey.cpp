@@ -100,6 +100,7 @@ namespace Hotkey
             { Key::kSavePreset, "Save Player Preset", LF::SavePresetKey, LF::SetSavePresetKey },
             { Key::kOpenInventory, "Open Inventory", LF::OpenInventoryKey, LF::SetOpenInventoryKey },
             { Key::kNearbyWindow, "Nearby Actors Window", LF::NearbyWindowKey, LF::SetNearbyWindowKey },
+            { Key::kEquipKey, "Equip / Unequip Key", LF::EquipKey, LF::SetEquipKey },  // NG 1.5.5: held key, read by LF.cpp
         };
 
         bool Same(const LF::KeyBinding& a_a, const LF::KeyBinding& a_b) { return a_a.vk == a_b.vk && a_a.mods == a_b.mods; }
@@ -169,8 +170,10 @@ namespace Hotkey
                         g_capturing = false;
                         break;
                     }
-                    if (Bindable(vk)) {
-                        const LF::KeyBinding k{ static_cast<std::uint32_t>(vk), HeldMods(now) };
+                    // NG 1.5.5: the Equip / Unequip Key may be Ctrl / Shift / Alt alone (the generic keys come before L / R ones)
+                    const bool modAlone = g_captureFor.load() == Key::kEquipKey && (vk == VK_CONTROL || vk == VK_SHIFT || vk == VK_MENU);
+                    if (modAlone || Bindable(vk)) {
+                        const LF::KeyBinding k{ static_cast<std::uint32_t>(vk), modAlone ? 0u : HeldMods(now) };
                         for (const auto& e : kEntries) {
                             if (e.key == g_captureFor.load()) {
                                 const auto cleared = TakeKey(e.key, k);  // the key leaves any other hotkey first
@@ -241,9 +244,9 @@ namespace Hotkey
                 }
             }
         }).detach();
-        logger::info("Hotkey reader started (Open Window: {}, Summon Follower: {}, Summon All: {}, Storage: {}, Save Player Preset: {}, Open Inventory: {}, Nearby Actors Window: {})",
+        logger::info("Hotkey reader started (Open Window: {}, Summon Follower: {}, Summon All: {}, Storage: {}, Save Player Preset: {}, Open Inventory: {}, Nearby Actors Window: {}, Equip / Unequip Key: {})",
             Name(LF::OpenWindowKey()), Name(LF::SummonKey()), Name(LF::SummonAllKey()), Name(LF::StoreKey()), Name(LF::SavePresetKey()), Name(LF::OpenInventoryKey()),
-            Name(LF::NearbyWindowKey()));
+            Name(LF::NearbyWindowKey()), Name(LF::EquipKey()));
     }
 
     // NG (user): a settings file from before "one key per hotkey" can give one key to several hotkeys - the first row
