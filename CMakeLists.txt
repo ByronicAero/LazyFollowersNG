@@ -47,6 +47,7 @@ add_commonlibsse_plugin(
         src/Hotkey.cpp
         src/Voice.cpp
         src/LipLog.cpp
+        src/Status.cpp
 )
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE include/PCH.h)

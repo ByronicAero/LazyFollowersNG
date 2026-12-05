@@ -51,9 +51,10 @@ Stats, Combat Styles and Settings have a search box at the top.
 
 **Inventory: every item**
 
-- Open Inventory (hotkey) on an NPC lists everything it carries, also items the game hides: non-playable items (skins, body / physics add-ons, mod items) and its outfit pieces. Your side of that trade window lists everything too. Chests, looting, pickpocketing and trading through dialogue stay as in the game.
+- Open Inventory (hotkey) on an NPC lists everything it carries, also items the game hides: non-playable items (skins, body / physics add-ons, mod items) and its outfit pieces. Your side of that trade window lists everything too. A child's trade window keeps the game's normal lists. Chests, looting, pickpocketing and trading through dialogue stay as in the game.
 - Your own inventory (Tab / I, or Open Inventory on yourself) always lists every item, non-playable ones included.
 - Settings > Inventory: Full Inventory Player and Full Inventory NPC turn either part off (back to the game's normal lists). With ShowRaceMenu NPC installed, its own Full Inventory boxes decide and these two are greyed out.
+- Settings > Plugin Status: version, the mods it works with (green = installed) and every warning / error since the game started (details in LazyFollowersNG.log).
 - Equip / Unequip Key (Settings > Hotkey, Ctrl by default): hold it and click an item (or Take / Give) in a living NPC's trade window. On the NPC's side the NPC puts the weapon / armor / ammo / torch on or takes it off; on your side it is given and put on. The NPC may switch back to its own outfit later.
 - Taking a follower's outfit pieces makes the game put her outfit back on her.
 

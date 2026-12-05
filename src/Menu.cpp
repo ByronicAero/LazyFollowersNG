@@ -14,6 +14,7 @@
 #include "Files.h"
 #include "Hotkey.h"
 #include "LF.h"
+#include "Status.h"
 
 using namespace ImGuiMCP;
 
@@ -1955,6 +1956,50 @@ namespace Menu
             "0 Default (full)\n1 Overrides\n2 Body\n3 Overrides + Body\n4 Transforms\n5 Overrides + Transforms\n6 Body + Transforms\n"
             "7 Overrides + Body + Transforms\n8 Skin\n11 Skin + Body + Overrides\n13 Overrides + Transforms + Skin\n15 All";
 
+        // NG 1.5.5 (user: like ShowRaceMenu NPC's): Settings page "Plugin Status" - version, the mods this plugin works
+        // with (green = installed), every warning / error logged since the game started (Status).
+        void DrawStatus()
+        {
+            Section("Plugin Status", "Warnings / errors since the game started (details in SKSE/LazyFollowersNG.log) and the mods it works with.", false);
+            const auto ver = REL::Module::get().version();
+            Text("Lazy Followers NG %s - Skyrim %u.%u.%u", SKSE::PluginDeclaration::GetSingleton()->GetVersion().string(".").c_str(), ver.major(),
+                ver.minor(), ver.patch());
+            if (TreeNode("##lfstatusmods", "Mods it works with")) {
+                for (const auto& mod : Status::Mods()) {
+                    if (mod.found) {
+                        TextColored(kAppliedGreen, "%s", mod.name);
+                    } else {
+                        TextDisabled("%s (not installed)", mod.name);
+                    }
+                    if (IsItemHovered()) {
+                        SolidTooltip("%s", mod.what);
+                    }
+                }
+                TreePop();
+            }
+            const auto rows = Status::Rows();
+            if (rows.empty()) {
+                TextColored(kAppliedGreen, "Everything on - no warnings since the game started.");
+                return;
+            }
+            const auto errors = std::ranges::count_if(rows, [](const Status::Row& r) { return r.error; });
+            TextColored(kWarnOrange, "%zu warning(s), %zu error(s) since the game started - details in SKSE\\LazyFollowersNG.log",
+                rows.size() - static_cast<std::size_t>(errors), static_cast<std::size_t>(errors));
+            if (IsItemHovered()) {
+                SolidTooltip("A line saying 'not hooked' / 'not the expected one' means that part of the mod is off (another mod\n"
+                             "changed the same game code, or a game version this build doesn't know). Include LazyFollowersNG.log\n"
+                             "when you report it.");
+            }
+            if (TreeNode("##lfstatusrows", "Warning")) {
+                for (const auto& row : rows) {
+                    PushStyleColor(ImGuiCol_Text, row.error ? kErrorRed : kWarnOrange);
+                    TextWrapped("%s %s%s", row.firstTime.c_str(), row.text.c_str(), row.count > 1 ? std::format(" (x{})", row.count).c_str() : "");
+                    PopStyleColor();
+                }
+                TreePop();
+            }
+        }
+
         std::map<Hotkey::Key, LF::KeyBinding> g_keyAtStart;  // each hotkey as the settings file had it when the game started
 
         // A Hotkey section row: the key button (click, then press a key) + Clear (no key, greyed when none) + Reset
@@ -2299,6 +2344,8 @@ namespace Menu
                                     "Off: the game's normal re-dress. Game 1.6.1170 only.",
                 LF::KeepClothes(), LF::SetKeepClothes);
 
+            DrawStatus();  // NG 1.5.5 (user): Plugin Status below Behaviour
+
             // NG (user): the every-item inventory lists as options (game 1.6.1170 only)
             Section("Inventory");
             // NG 1.5.5 (user): ShowRaceMenu NPC's Full Inventory boxes decide when it is installed (it skips our list hooks)
@@ -2315,7 +2362,8 @@ namespace Menu
                                              "also non-playable ones (skins, mod items). Off: the game's normal list.",
                 LF::FullInventoryPlayer(), LF::SetFullInventoryPlayer);
             FlagRow("Full Inventory NPC", "The NPC's side of Open Inventory lists every item it carries, also its worn outfit pieces\n"
-                                          "and non-playable items. Off: the game's normal list (like a follower's trade).",
+                                          "and non-playable items. Off: the game's normal list (like a follower's trade).\n"
+                                          "Children always get the game's normal lists.",
                 LF::FullInventoryNPC(), LF::SetFullInventoryNPC);
             EndDisabled();
 

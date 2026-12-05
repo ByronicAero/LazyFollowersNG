@@ -957,7 +957,7 @@ namespace LF
                 // The reference needs its own display name (ExtraTextDisplayData) like the script's
                 // SetDisplayName gave it; the base name alone was not enough for the crosshair "Talk" text.
                 // Set through SKSE's Papyrus SetDisplayName (the game's own rename); C++ fallback when the
-                // VM can't be called (loading).
+                // VM can't be called (loading: straight to the fallback, no "not called" warning - 1.5.5).
                 // Unused slots are left alone unless they still show an old follower name (after Dismiss).
                 const char* shown = actor->GetDisplayFullName();
                 const bool  own = actor->extraList.HasType(RE::ExtraDataType::kTextDisplayData);
@@ -968,7 +968,8 @@ namespace LF
                 }
                 const bool differs = !shown || name != shown;
                 if (active ? (!own || differs) : (own && differs)) {
-                    if (!Papyrus::CallMethod(actor, "ObjectReference", "SetDisplayName", {}, RE::BSFixedString(name), true)) {
+                    if (!Papyrus::GameReady() ||
+                        !Papyrus::CallMethod(actor, "ObjectReference", "SetDisplayName", {}, RE::BSFixedString(name), true)) {
                         actor->SetDisplayName(name, true);
                     }
                 }
@@ -1188,6 +1189,19 @@ namespace LF
         // it. Followers whose look is Mu Dynamic NPC Replacer's get no pass (a_then still runs).
         void FinishPass(int a_slot, unsigned a_gen);
 
+        // 1.5.5 (user): RaceMenu's preset loaders (CharGen.LoadCharacterEx / LoadExternalCharacterEx /
+        // LoadCharacterPresetEx) return false when the .jslot could not be read (missing / broken). Wraps a chain
+        // step's Done: a warning then (Plugin Status), and the chain goes on as before.
+        Papyrus::Done PresetLoaded(Papyrus::Done a_done, std::string a_name, std::string a_preset, const char* a_fn)
+        {
+            return [d = std::move(a_done), name = std::move(a_name), preset = std::move(a_preset), a_fn](const Papyrus::Variable& a_v) {
+                if (a_v.IsBool() && !a_v.GetBool()) {
+                    logger::warn("{} - preset {} did not load (RaceMenu CharGen.{} returned false: file missing or broken)", name, preset, a_fn);
+                }
+                d(a_v);
+            };
+        }
+
         // NG fix (user screenshot 2026-11-12: the taken-over Sofia had Ciel's face but no eye make-up / eyeliner).
         // A preset's tint layers (eyeliner, eye sockets, lips...) are the preset's tint .dds
         // (Textures\CharGen\Exported\<preset>.dds), which RaceMenu only puts on the face in its RegenerateHead hook
@@ -1200,8 +1214,14 @@ namespace LF
             std::error_code   ec;
             auto              npc = a_actor->GetActorBase();
             auto              obj = a_actor->Is3DLoaded() ? a_actor->GetHeadPartObject(RE::BGSHeadPart::HeadPartType::kFace) : nullptr;
-            if (!std::filesystem::exists(std::filesystem::path("Data") / tint, ec) || !npc || !obj || obj->name.empty()) {
-                Out(std::format("{} - face tint not set ({})", a_name, !obj ? "no loaded face" : "no " + tint));
+            const bool        file = std::filesystem::exists(std::filesystem::path("Data") / tint, ec);
+            if (!file || !npc || !obj || obj->name.empty()) {
+                if (!file) {
+                    // 1.5.5 (user): a warning (Plugin Status) - the preset's make-up / tint layers can't show
+                    logger::warn("{} - face tint not set: preset tint file missing (Data\\{})", a_name, tint);
+                } else {
+                    Out(std::format("{} - face tint not set (no loaded face)", a_name));  // normal while far away
+                }
                 a_done(Papyrus::Variable{});
                 return;
             }
@@ -1459,15 +1479,23 @@ namespace LF
                     });
                 }
                 if (head) {
-                    chain->Then([=](Papyrus::Done d) { return Papyrus::CallStatic("CharGen", "LoadCharacterPresetEx", d, actor, presetFromPresets, hair, fullMode); });
+                    chain->Then([=, name = s.name, p = s.preset](Papyrus::Done d) {
+                        return Papyrus::CallStatic("CharGen", "LoadCharacterPresetEx", PresetLoaded(d, name, p, "LoadCharacterPresetEx"), actor, presetFromPresets, hair, fullMode);
+                    });
                 } else {
-                    chain->Then([=](Papyrus::Done d) { return Papyrus::CallStatic("CharGen", "LoadCharacterEx", d, actor, race, preset, fullMode); });
+                    chain->Then([=, name = s.name, p = s.preset](Papyrus::Done d) {
+                        return Papyrus::CallStatic("CharGen", "LoadCharacterEx", PresetLoaded(d, name, p, "LoadCharacterEx"), actor, race, preset, fullMode);
+                    });
                 }
             } else {
                 if (head) {
-                    chain->Then([=](Papyrus::Done d) { return Papyrus::CallStatic("CharGen", "LoadExternalCharacterEx", d, actor, race, preset, liteMode); });
+                    chain->Then([=, name = s.name, p = s.preset](Papyrus::Done d) {
+                        return Papyrus::CallStatic("CharGen", "LoadExternalCharacterEx", PresetLoaded(d, name, p, "LoadExternalCharacterEx"), actor, race, preset, liteMode);
+                    });
                 } else {
-                    chain->Then([=](Papyrus::Done d) { return Papyrus::CallStatic("CharGen", "LoadCharacterEx", d, actor, race, preset, liteMode); });
+                    chain->Then([=, name = s.name, p = s.preset](Papyrus::Done d) {
+                        return Papyrus::CallStatic("CharGen", "LoadCharacterEx", PresetLoaded(d, name, p, "LoadCharacterEx"), actor, race, preset, liteMode);
+                    });
                 }
             }
             // NG fix (user video 2026-11-12 10-37-01: with Override on, the taken-over Sofia kept her own look - nothing
@@ -1974,8 +2002,8 @@ namespace LF
             } else if (a_ref && actor->extraList.HasType(RE::ExtraDataType::kTextDisplayData)) {
                 const char* shown = actor->GetDisplayFullName();
                 if (!name.empty() && (!shown || name != shown) &&
-                    !Papyrus::CallMethod(actor, "ObjectReference", "SetDisplayName", {}, RE::BSFixedString(name), true)) {
-                    actor->SetDisplayName(name, true);
+                    (!Papyrus::GameReady() || !Papyrus::CallMethod(actor, "ObjectReference", "SetDisplayName", {}, RE::BSFixedString(name), true))) {
+                    actor->SetDisplayName(name, true);  // loading: no Papyrus, no warning (1.5.5)
                 }
             }
             if (!MuManaged(actor) && npc->IsFemale() != female) {
@@ -5932,6 +5960,10 @@ namespace LF
         bool ContainerFilterHook(ContainerFilter* a_ctx, RE::InventoryEntryData* a_entry)
         {
             if (!a_ctx || !a_ctx->target || !g_invShowAll.load() || a_ctx->target->GetFormID() != g_invActor.load()) {
+                return g_filter(a_ctx, a_entry);
+            }
+            // 1.5.5 (user): a child's window keeps the game's normal lists (both sides)
+            if (auto kid = a_ctx->target->As<RE::Actor>(); kid && kid->IsChild()) {
                 return g_filter(a_ctx, a_entry);
             }
             // NG (user): Settings > Full Inventory NPC (the NPC's list) / Full Inventory Player (your list) - off = vanilla

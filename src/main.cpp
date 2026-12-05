@@ -4,6 +4,7 @@
 #include "LF.h"
 #include "LipLog.h"
 #include "Menu.h"
+#include "Status.h"
 #include "Voice.h"
 
 namespace
@@ -20,7 +21,7 @@ namespace
         std::error_code ec;
         std::filesystem::create_directories(skseDir, ec);
         auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>((skseDir / "LazyFollowersNG.log").string(), true);
-        auto log = std::make_shared<spdlog::logger>("global", std::move(sink));
+        auto log = std::make_shared<spdlog::logger>("global", spdlog::sinks_init_list{ std::move(sink), Status::Sink() });  // NG 1.5.5: + Plugin Status
         log->set_level(spdlog::level::info);
         log->flush_on(spdlog::level::info);
         log->set_pattern("[%H:%M:%S.%e] [%l] %v");
