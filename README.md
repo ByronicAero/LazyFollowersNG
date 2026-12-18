@@ -9,7 +9,8 @@ Version 1.5.7. Built and tested on Skyrim **AE 1.6.1170**, and also tested on **
 |---|---|---|---|
 | Followers, presets, voices, Storage, NFF, Keep Clothes | yes | yes | yes |
 | Every-item inventory lists + Equip / Unequip Key | no | yes | yes |
-| Modded voices in the talk menu (greetings / answers) | no | yes | no |
+| Modded voices: the follower says the voice mod's own lines | yes | yes | yes |
+| Modded voices: the voice mod's greetings / answers shown in the talk menu | no | yes | no |
 | Erin Preset | yes | yes | switched off (see Known issues) |
 | Clearing a taken-over NPC's race-change face on Remove | no | yes | no |
 
