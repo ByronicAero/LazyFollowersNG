@@ -21,6 +21,7 @@
 
 #include "Voice.h"
 
+#include "Hooks.h"
 #include "LF.h"
 
 #include <cstring>
@@ -786,7 +787,7 @@ namespace Voice
             const std::string name(a_file->GetFilename());
             std::ifstream     in(std::filesystem::path("Data") / name, std::ios::binary);
             if (!in) {
-                logger::warn("Voice: could not read Data\\{} - its talk options are not added", name);
+                logger::warn("Couldn't read Data\\{} - its voice's talk options aren't added", name);
                 return out;
             }
             const std::vector<char> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -1229,11 +1230,10 @@ namespace Voice
             }
         }
         if (sites.empty()) {
-            logger::warn("Voice: no calls of DialogueItem::Ctor found - modded voice lines are not swapped");
+            logger::warn("Modded voices are off: this game version isn't supported, or another mod changed the code they need");
             return;
         }
-        SKSE::AllocTrampoline(sites.size() * 14);
-        auto& tr = SKSE::GetTrampoline();
+        auto& tr = Hooks::NewTrampoline(sites.size() * 14);
         for (auto [at, jmp] : sites) {
             if (jmp) {
                 tr.write_branch<5>(at, CtorHook);
@@ -1263,16 +1263,16 @@ namespace Voice
                 std::memcpy(&rel, p + 1, sizeof(rel));
                 const auto dst = static_cast<std::uintptr_t>(static_cast<std::intptr_t>(getterSites[k] + 5) + rel);
                 if (p[0] != 0xE8 || (target && dst != target)) {
-                    logger::warn("Voice: talk menu builder {} +{:X} is not the expected call - talk menu hooks left out", id, off);
+                    logger::warn("Modded voices: greetings and answers in the talk menu stay vanilla - another mod changed the code they need ({} +{:X})", id, off);
                     ok = false;
                     break;
                 }
                 target = dst;
             }
             int hooked = 0;
+            auto& getterTr = Hooks::NewTrampoline(2 * 14);
             for (std::size_t k = 0; ok && k < 2; ++k) {
-                SKSE::AllocTrampoline(14);
-                g_getData = SKSE::GetTrampoline().write_call<5>(getterSites[k], MenuDataHook);
+                g_getData = getterTr.write_call<5>(getterSites[k], MenuDataHook);
                 ++hooked;
             }
             logger::info("Voice: hooked {} talk menu builder calls", hooked);
@@ -1292,14 +1292,12 @@ namespace Voice
                     entrySites.emplace_back(start + i, dst == g_entryCtor);
                 }
             }
-            if (!entrySites.empty()) {
-                SKSE::AllocTrampoline(entrySites.size() * 14);
-            }
+            auto& entryTr = Hooks::NewTrampoline(entrySites.size() * 14);
             for (auto [at, ctorCall] : entrySites) {
                 if (ctorCall) {
-                    SKSE::GetTrampoline().write_call<5>(at, EntryCtorHook);
+                    entryTr.write_call<5>(at, EntryCtorHook);
                 } else {
-                    SKSE::GetTrampoline().write_call<5>(at, EntryBuildHook);
+                    entryTr.write_call<5>(at, EntryBuildHook);
                 }
             }
             logger::info("Voice: hooked {} talk menu entry calls (nicknames)", entrySites.size());
@@ -1320,9 +1318,9 @@ namespace Voice
             }
         }
         if (!condSites.empty()) {
-            SKSE::AllocTrampoline(condSites.size() * 14);
+            auto& condTr = Hooks::NewTrampoline(condSites.size() * 14);
             for (auto at : condSites) {
-                SKSE::GetTrampoline().write_call<5>(at, IsTrueHook);
+                condTr.write_call<5>(at, IsTrueHook);
             }
         }
         logger::info("Voice: hooked {} calls of TESConditionItem::IsTrue (voice mod talk options)", condSites.size());
@@ -1467,7 +1465,7 @@ namespace Voice
                     std::lock_guard lock(g_ownedLock);
                     g_fileOwned = std::move(owned);
                 } catch (...) {
-                    logger::warn("Voice: plugin scan for modded follower voices failed");
+                    logger::warn("Modded voices: couldn't read your plugins, so no voice mods were found");
                 }
             }).detach();
         });

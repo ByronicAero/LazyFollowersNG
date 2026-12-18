@@ -282,7 +282,7 @@ namespace Files
             }
             std::filesystem::rename(a_file, target, ec);
             if (ec) {
-                logger::warn("Could not hide {}: {}", a_file.string(), ec.message());
+                logger::warn("Couldn't hide {} ({})", a_file.string(), ec.message());
                 return false;
             }
             logger::info("Hid {} -> {}", a_file.string(), target.filename().string());
@@ -341,7 +341,7 @@ namespace Files
         std::filesystem::rename(PresetFolder() / a_hiddenFile, jslot, ec);
         if (ec) {
             a_error = ec.message();
-            logger::warn("Could not unhide {}: {}", a_hiddenFile, a_error);
+            logger::warn("Couldn't unhide {} ({})", a_hiddenFile, a_error);
             return false;
         }
         logger::info("Unhid {}", a_hiddenFile);
@@ -381,7 +381,7 @@ namespace Files
         std::error_code ec;
         if (!std::filesystem::remove(PresetFolder() / a_file, ec) || ec) {
             a_error = ec ? ec.message() : "file not found";
-            logger::warn("Could not delete {}: {}", a_file, a_error);
+            logger::warn("Couldn't delete {} ({})", a_file, a_error);
             return false;
         }
         logger::info("Deleted {}", a_file);
@@ -684,7 +684,7 @@ namespace Files
         }
         auto j = nlohmann::json::parse(in, nullptr, false);
         if (j.is_discarded() || !j.is_object()) {
-            logger::warn("{} is not valid JSON", a_path.string());
+            logger::warn("{} is damaged and can't be read - fix or delete it", a_path.string());
             return std::nullopt;
         }
         return j;
@@ -696,7 +696,7 @@ namespace Files
         std::filesystem::create_directories(a_path.parent_path(), ec);
         std::ofstream out(a_path, std::ios::trunc);
         if (!out) {
-            logger::error("Could not write {}", a_path.string());
+            logger::error("Couldn't save {} - is the file read-only or open in another program?", a_path.string());
             return false;
         }
         out << a_j.dump(2);

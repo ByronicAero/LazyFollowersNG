@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(LazyFollowersNG VERSION 1.5.5 LANGUAGES CXX)  # -> LazyFollowersNG.dll
+project(LazyFollowersNG VERSION 1.5.7 LANGUAGES CXX)  # -> LazyFollowersNG.dll
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,7 +10,9 @@ if(NOT MSVC)
 endif()
 
 # ---------------------------------------------------------------------------
-# CommonLibSSE-NG (one DLL for Skyrim SE 1.5.97 and AE 1.6.x)
+# CommonLibSSE-NG (one DLL for Skyrim SE 1.5.97, AE 1.6.x and AE 1.7.x)
+# (1.5.6) alandtse's fork 20.1: reads Address Library format 5 (1.7.99 / 1.7.104) and sets SKSE's
+# AddressLibraryV5 flag; CharmedBaryon 3.7 only knew format 2 ("failed to open address library file" on 1.7.104).
 # ---------------------------------------------------------------------------
 set(ENABLE_SKYRIM_SE ON CACHE BOOL "" FORCE)
 set(ENABLE_SKYRIM_AE ON CACHE BOOL "" FORCE)
@@ -20,8 +22,8 @@ set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
 include(FetchContent)
 FetchContent_Declare(
     CommonLibSSE
-    GIT_REPOSITORY https://github.com/CharmedBaryon/CommonLibSSE-NG.git
-    GIT_TAG        v3.7.0
+    GIT_REPOSITORY https://github.com/alandtse/CommonLibSSE-NG.git
+    GIT_TAG        v20.1.0
     GIT_SHALLOW    TRUE
 )
 FetchContent_MakeAvailable(CommonLibSSE)
@@ -35,12 +37,20 @@ add_commonlibsse_plugin(
     ${PROJECT_NAME}
     NAME "Lazy Followers NG"
     AUTHOR "Byronic"
-    VERSION 1.5.5
+    VERSION 1.5.7
     USE_ADDRESS_LIBRARY
     SOURCES
         src/main.cpp
         src/Papyrus.cpp
         src/LF.cpp
+        src/LFCore.cpp
+        src/LFAppearance.cpp
+        src/LFOtherMods.cpp
+        src/LFSlots.cpp
+        src/LFSave.cpp
+        src/LFActions.cpp
+        src/LFInventory.cpp
+        src/LFFiles.cpp
         src/Files.cpp
         src/Tint.cpp
         src/Menu.cpp
@@ -54,7 +64,7 @@ target_precompile_headers(${PROJECT_NAME} PRIVATE include/PCH.h)
 target_include_directories(${PROJECT_NAME} PRIVATE include src)
 # after add_commonlibsse_plugin: FindZLIB leaves regex match variables that break its version parsing
 find_package(ZLIB REQUIRED)  # compressed records in plugin files (Voice.cpp)
-target_link_libraries(${PROJECT_NAME} PRIVATE nlohmann_json::nlohmann_json ZLIB::ZLIB)
+target_link_libraries(${PROJECT_NAME} PRIVATE nlohmann_json::nlohmann_json ZLIB::ZLIB version)  # version: Status::CheckRaceMenu
 target_compile_definitions(${PROJECT_NAME} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_compile_options(${PROJECT_NAME} PRIVATE /permissive- /Zc:preprocessor /EHsc /utf-8 /W4 /wd4100)
 

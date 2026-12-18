@@ -72,6 +72,7 @@ namespace
             Hotkey::Start();
             break;
         case SKSE::MessagingInterface::kPostPostLoad:
+            Status::CheckRaceMenu();  // (172) RaceMenu 0.5 beta warning - before InitErin (173: Erin Preset off with it)
             LF::InitErin();  // NG (user): Erin Preset (the Erin race's extra preset)
             break;
         case SKSE::MessagingInterface::kDataLoaded:
@@ -94,7 +95,7 @@ namespace
             if (reinterpret_cast<std::uintptr_t>(a_message->data) != 0) {
                 LF::OnGameLoaded();
             } else {
-                logger::warn("The save could not be loaded - followers not refreshed");
+                logger::warn("The save didn't load, so followers weren't updated");
             }
             break;
         case SKSE::MessagingInterface::kNewGame:
@@ -118,7 +119,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 
     LF::RegisterCosave();
     if (!SKSE::GetMessagingInterface()->RegisterListener(OnMessage)) {
-        logger::error("Could not register SKSE message listener");
+        logger::error("Couldn't connect to SKSE - Lazy Followers NG won't work. Is SKSE up to date?");
         return false;
     }
     return true;

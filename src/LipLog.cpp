@@ -19,6 +19,7 @@
 
 #include "LipLog.h"
 
+#include "Hooks.h"
 #include "LF.h"
 
 #include <intrin.h>
@@ -483,8 +484,7 @@ namespace LipLog
         g_start = reinterpret_cast<StartFn>(start);
         g_preload = reinterpret_cast<PreloadFn>(preload);
         g_stop = reinterpret_cast<StopFn>(stop);
-        SKSE::AllocTrampoline((startSites.size() + preloadSites.size() + stopSites.size()) * 14);
-        auto& tr = SKSE::GetTrampoline();
+        auto& tr = Hooks::NewTrampoline((startSites.size() + preloadSites.size() + stopSites.size()) * 14);
         for (auto at : startSites) {
             tr.write_call<5>(at, StartHook);
         }

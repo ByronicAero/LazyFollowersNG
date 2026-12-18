@@ -75,7 +75,7 @@ namespace Papyrus
     {
         auto vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
         if (!vm || !GameReady() || !HasFunction(a_class, a_fn)) {
-            logger::warn("Papyrus {}.{} not called (game not ready or function missing)", a_class, a_fn);
+            logger::warn("Couldn't run {}.{} - the game wasn't ready, or the mod that has it is missing or out of date", a_class, a_fn);
             delete a_args;
             return false;
         }
@@ -87,7 +87,7 @@ namespace Papyrus
     {
         auto vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
         if (!a_form || !vm || !GameReady() || !HasFunction(a_class, a_fn)) {
-            logger::warn("Papyrus {}.{} not called (no object, game not ready or function missing)", a_class, a_fn);
+            logger::warn("Couldn't run {}.{} - the game wasn't ready, or the mod that has it is missing or out of date", a_class, a_fn);
             delete a_args;
             return false;
         }
@@ -98,7 +98,7 @@ namespace Papyrus
         }
         const auto handle = policy->GetHandleForObject(a_form->GetFormType(), a_form);
         if (handle == policy->EmptyHandle()) {
-            logger::warn("Papyrus {}.{}: no handle for {:08X}", a_class, a_fn, a_form->GetFormID());
+            logger::warn("Couldn't run {}.{} on {:08X} - it isn't loaded right now", a_class, a_fn, a_form->GetFormID());
             delete a_args;
             return false;
         }

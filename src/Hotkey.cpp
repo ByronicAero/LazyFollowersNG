@@ -98,7 +98,7 @@ namespace Hotkey
             { Key::kSummonAll, "Summon All", LF::SummonAllKey, LF::SetSummonAllKey },
             { Key::kStore, "Storage", LF::StoreKey, LF::SetStoreKey },
             { Key::kSavePreset, "Save Player Preset", LF::SavePresetKey, LF::SetSavePresetKey },
-            { Key::kOpenInventory, "Open Inventory", LF::OpenInventoryKey, LF::SetOpenInventoryKey },
+            { Key::kOpenInventory, "Open NPC Inventory", LF::OpenInventoryKey, LF::SetOpenInventoryKey },
             { Key::kNearbyWindow, "Nearby Actors Window", LF::NearbyWindowKey, LF::SetNearbyWindowKey },
             { Key::kEquipKey, "Equip / Unequip Key", LF::EquipKey, LF::SetEquipKey },  // NG 1.5.5: held key, read by LF.cpp
         };
@@ -244,7 +244,7 @@ namespace Hotkey
                 }
             }
         }).detach();
-        logger::info("Hotkey reader started (Open Window: {}, Summon Follower: {}, Summon All: {}, Storage: {}, Save Player Preset: {}, Open Inventory: {}, Nearby Actors Window: {}, Equip / Unequip Key: {})",
+        logger::info("Hotkey reader started (Open Window: {}, Summon Follower: {}, Summon All: {}, Storage: {}, Save Player Preset: {}, Open NPC Inventory: {}, Nearby Actors Window: {}, Equip / Unequip Key: {})",
             Name(LF::OpenWindowKey()), Name(LF::SummonKey()), Name(LF::SummonAllKey()), Name(LF::StoreKey()), Name(LF::SavePresetKey()), Name(LF::OpenInventoryKey()),
             Name(LF::NearbyWindowKey()), Name(LF::EquipKey()));
     }

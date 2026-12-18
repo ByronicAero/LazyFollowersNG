@@ -482,33 +482,6 @@ namespace Menu
             }
         }
 
-        // A plain drop-down of Choices (short lists); returns the picked form ID or 0.
-        RE::FormID ChoiceCombo(const std::vector<LF::Choice>& a_list, RE::FormID a_current, const char* a_none = "(none)")
-        {
-            RE::FormID  picked = 0;
-            const char* preview = a_none;
-            for (auto& c : a_list) {
-                if (c.id == a_current) {
-                    preview = c.name.c_str();
-                    break;
-                }
-            }
-            if (BeginSolidCombo("##v", preview, g_rowWidth)) {
-                for (auto& c : a_list) {
-                    PushID(static_cast<int>(c.id));
-                    if (Selectable(c.name.c_str(), c.id == a_current)) {
-                        picked = c.id;
-                    }
-                    if (c.id == a_current) {
-                        SetItemDefaultFocus();
-                    }
-                    PopID();
-                }
-                EndCombo();
-            }
-            return picked;
-        }
-
         // A list table with a header that scrolls after a_maxRows rows. a_width = the column widths' sum.
         // Columns can be dragged wider / narrower (NG 1.1, user).
         bool BeginListTable(const char* a_id, int a_columns, std::size_t a_rows, float a_rowHeight, float a_width, std::size_t a_maxRows = 10)
@@ -637,7 +610,7 @@ namespace Menu
             if (hot) {
                 SetMouseCursor(ImGuiMouseCursor_ResizeNS);
                 if (!active) {
-                    SolidTooltip("Drag up / down: fewer / more rows before the list scrolls.");
+                    SolidTooltip("Drag up or down to show fewer or more rows.");
                 }
             }
             // two short lines in the middle show where to grab
@@ -768,8 +741,7 @@ namespace Menu
         bool FollowerPicker(const LF::Snapshot& a_snap, bool a_add)
         {
             const bool any = a_snap.slots[g_selected].Listed();
-            BeginRow("Follower", "The follower these pages work on (name + base NPC form ID).\nAdd Follower (Followers page) adds one; Remove takes it off the list.\n"
-                                 "The crosshair / console target does not change it.");
+            BeginRow("Follower", "The follower you're editing on these pages.\nAdd Follower adds a new one, Remove takes one off the list.");
             if (!any) {
                 TextDisabled(a_add ? "No followers yet - press Add Follower." : "No followers yet - add one on the Followers page.");
             } else {
@@ -804,7 +776,7 @@ namespace Menu
                     LF::AddFollower();
                 }
                 EndDisabled();
-                Tooltip(full ? "All follower slots are in use." : "Adds a new follower (the next free slot), called Follower <number> until you apply a name.");
+                Tooltip(full ? "All follower slots are in use." : "Adds a new follower. It's called Follower <number> until you give it a name.");
             }
             return any;
         }
@@ -950,11 +922,11 @@ namespace Menu
             // NG 1.1 (user): Distance + Location instead of Status
             if (!live.enabled && s.real) {
                 LabelValue("Distance:", "%s", "Disabled");
-                Tooltip("The NPC is disabled (by its own mod or the game) or not in the game right now.");
+                Tooltip("This NPC isn't in the world right now (its own mod or the game turned it off).");
                 LabelValue("Location:", "%s", "Unknown");  // NG fix: same rows as when enabled (it is disabled for a moment while its look changes)
             } else if (!live.enabled) {
                 LabelValue("Distance:", "%s", "In storage");
-                Tooltip("Dismissed or never summoned (disabled in Lazy Followers' storage cell).");
+                Tooltip("Waiting in storage. Summon it to bring it to you.");
                 LabelValue("Location:", "%s", "Lazy Followers storage");
             } else {
                 if (snap.selDistance >= 0.0f) {
@@ -966,13 +938,8 @@ namespace Menu
                 LabelValue("Location:", "%s", snap.selLocation.empty() ? "Unknown" : snap.selLocation.c_str());
             }
             // NG (user): Keep in New Game per follower (was one Settings option, removed in (64))
-            if (BeginRow("Keep in New Game", s.real ? "Ticked: every save writes this NPC (name, preset, race, worn gear) to\n"
-                                                      "Data/SKSE/Plugins/LazyFollowers/LazyFollowersNGKeep.json, and a NEW game takes it over again\n"
-                                                      "(like Apply Settings with Override the modded follower voiced .esp) half a second after you close\n"
-                                                      "RaceMenu (character creation). Pre Summon (shown when ticked) decides whether it comes to you."
-                                                    : "Ticked: every save writes this follower (name, preset, race, voice, sex, style, class, spells, worn gear)\n"
-                                                      "to Data/SKSE/Plugins/LazyFollowers/LazyFollowersNGKeep.json, and a NEW game brings it back\n"
-                                                      "half a second after you close RaceMenu (character creation). Pre Summon (shown when ticked) decides whether it comes to you.")) {
+            if (BeginRow("Keep in New Game", s.real ? "Bring this NPC along to your next new game, with its name, preset, race and gear.\nIt's taken over again right after you finish character creation.\nPre Summon decides whether it comes straight to you."
+                                                    : "Bring this follower along to your next new game: name, look, voice, stats, spells and gear.\nIt shows up right after you finish character creation.\nPre Summon decides whether it comes straight to you.")) {
                 bool v = s.keep;
                 bool changed = Checkbox("##v", &v);
                 if (EndRow(!v)) {
@@ -984,8 +951,7 @@ namespace Menu
                 }
             }
             // NG (user): only with Keep in New Game ticked
-            if (s.keep && BeginRow("Pre Summon", "Ticked: in the new game this follower is summoned to you once it is back.\n"
-                                                  "Unticked: it comes back but stays where it is (Summon NPC / Summon All bring it).")) {
+            if (s.keep && BeginRow("Pre Summon", "On: in the new game this follower comes straight to you.\nOff: it waits until you summon it.")) {
                 bool v = s.preSummon;
                 bool changed = Checkbox("##v", &v);
                 if (EndRow(!v)) {
@@ -999,22 +965,19 @@ namespace Menu
             // NG (user, video 2026-11-21 21-27-46): back, but cleared when another follower is picked and gone after 10 s
             DrawNotice(true);
 
-            Section("Appearance", "Pick name, preset, race and voice, then Apply Settings (the MCM's \"Apply settings\").\n"
-                                  "Your choices stay while you look at other followers or pages until you apply them.");
+            Section("Appearance", "Pick a name, preset, race and voice, then press Apply Settings.\nNothing changes until you apply, so you can look around other pages first.");
             auto& e = CurrentEdit(snap);
             // NG (user, 137): what the follower has now (an active follower only) - "Applied" in the drop-downs and next to Apply Settings
             Edit applied = FromSlot(snap, g_selected);
             applied.presetFile = s.preset.empty() ? std::string{} : s.preset + ".jslot";  // (137c) its real preset - FromSlot falls back to the first one (hidden preset)
             const bool hasApplied = s.Active();
-            BeginRow("Name", s.real ? "The NPC's name in game (nameplate, talk menu, subtitles) - applied with Apply Settings.\nIts recorded voice still says its own name; Remove gives it back."
-                                    : "The follower's name (applied with Apply Settings).");
+            BeginRow("Name", s.real ? "The name shown in game. Its voice lines will still use its old name.\nRemove gives it its own name back."
+                                    : "The name shown in game.");
             if (InputText("##v", e.name.data(), e.name.size())) {
                 Touched(e);
             }
             EndRowNoReset();
-            BeginRow("Preset", "RaceMenu presets in Data/SKSE/Plugins/CharGen/Exported (.jslot) - make new ones with\n"
-                               "Settings > Save Actor Preset. The follower becomes male or female to match the preset.\n"
-                               "A .nif with the preset's name in that folder is used as the head mesh (as in the old mod).");
+            BeginRow("Preset", "The RaceMenu look to use. Make new ones with Save Actor Preset or Save Player Preset.\nThe follower turns male or female to match the preset.");
             if (lists.presets.empty()) {
                 TextDisabled("No presets in CharGen/Exported");
             } else {
@@ -1046,8 +1009,7 @@ namespace Menu
                 }
             }
             EndRowNoReset();
-            BeginRow("Race", "Every playable race of your load order (rebuilt each time this page opens),\nplus races of NPCs you looked at when opening the page.\n"
-                             "Picking a preset picks its own race (found from its head parts). [plugin] = a race from a mod.");
+            BeginRow("Race", "The follower's race. Picking a preset already picks the race it was made for.\n[plugin] means the race comes from a mod.");
             {
                 // NG (user, 133): no "(preset's race)" mark and no moving it first any more - the plain sorted list
                 if (auto id = ChoiceSearchCombo("##v", lists.races, e.race, "(none)", hasApplied ? applied.race : 0)) {
@@ -1059,12 +1021,14 @@ namespace Menu
             const bool erinRace = lists.erinRaces.contains(e.race);  // NG (user): Erin Preset only for an Erin race
             // NG (user): the Erin race's own preset (extra tints, eye colour set, skin, head-part adjust) - RaceMenu's .jslot
             // does not have it. Only while an Erin race is picked in Race (MuErinRace.dll installed).
-            if (!lists.erinPresets.empty() && erinRace) {
-                BeginRow("Erin Preset", "The Erin race's own preset (Data/SKSE/Plugins/ErinRace/Preset, .ini): extra tints, eye colour set,\n"
-                                        "skin and head-part adjustments - things RaceMenu's .jslot does not keep.\n"
-                                        "Loaded onto the follower after the RaceMenu preset (Apply Settings, and each time its look is applied).\n"
-                                        "Picking a preset picks the Erin preset with the same name, when there is one.\n"
-                                        "Shown only while an Erin race is picked. Remove takes it off again.");
+            if (!lists.erinPresets.empty() && erinRace && lists.erinBlocked) {
+                // (173, user) off on Skyrim 1.7+ / RaceMenu 0.5 - Erin Race crashes there; the picked one is kept
+                BeginRow("Erin Preset", "Switched off on this Skyrim / RaceMenu version: Erin Race crashes when an Erin preset goes on a follower.\n"
+                                        "It works on Skyrim 1.6.1170 with RaceMenu 0.4.20. The one you picked is kept for when it's fixed.");
+                TextDisabled("%s", e.erinPreset.empty() ? "Off on this game version" : std::format("{} (off on this game version)", e.erinPreset).c_str());
+                EndRowNoReset();
+            } else if (!lists.erinPresets.empty() && erinRace) {
+                BeginRow("Erin Preset", "Erin's own preset: extra tints, eye colours, skin and face part tweaks that RaceMenu doesn't save.\nIt goes on after the RaceMenu preset. If one has the same name as your preset, it's picked for you.");
                 int cur = 0;  // 0 = (none)
                 int appliedErin = hasApplied && applied.erinPreset.empty() && lists.erinRaces.contains(applied.race) ? 0 : -1;
                 for (int i = 0; i < static_cast<int>(lists.erinPresets.size()); ++i) {
@@ -1085,23 +1049,19 @@ namespace Menu
                 EndRowNoReset();
             }
             // two lists like the MCM's; the follower gets the voice picked last (the other shows "(none)")
-            BeginRow("Female Voice", "Starred voices are vanilla follower-friendly.\nLazy Followers' own voice list - every other voice (modded, unique, NPCs you met) is under Other Voice.\nThe follower gets the voice you picked last (female, male or other list).");
+            BeginRow("Female Voice", "Voices marked with a star have follower lines in the base game.\nMore voices are under Other Voice. The voice you picked last is the one used.");
             if (auto id = ChoiceSearchCombo("##v", lists.femaleVoices, e.voice, "(none)", hasApplied ? applied.voice : 0)) {
                 e.voice = id;
                 Touched(e);
             }
             EndRowNoReset();
-            BeginRow("Male Voice", "Starred voices are vanilla follower-friendly.\nLazy Followers' own voice list - every other voice (modded, unique, NPCs you met) is under Other Voice.\nThe follower gets the voice you picked last (female, male or other list).");
+            BeginRow("Male Voice", "Voices marked with a star have follower lines in the base game.\nMore voices are under Other Voice. The voice you picked last is the one used.");
             if (auto id = ChoiceSearchCombo("##v", lists.maleVoices, e.voice, "(none)", hasApplied ? applied.voice : 0)) {
                 e.voice = id;
                 Touched(e);
             }
             EndRowNoReset();
-            BeginRow("Other Voice", "Every other voice type of your load order (modded voices, creature / unique voices...).\n"
-                                    "Names need po3's Tweaks (editor IDs); without it they show the form ID. Not every voice has follower dialogue.\n"
-                                    "The follower gets the voice you picked last (female, male or other list).\n"
-                                    "A modded voice (e.g. Sofia's): the follower uses its mod's lines; see Override the modded follower voiced .esp\n"
-                                    "(shown when such a voice is picked).");
+            BeginRow("Other Voice", "Every other voice in your game, including modded ones. Not all of them have follower lines.\nPick a modded follower's voice (like Sofia's) and your follower uses that mod's lines.\nThe voice you picked last is the one used. Names need po3's Tweaks.");
             if (auto id = ChoiceSearchCombo("##v", lists.otherVoices, e.voice, "(none)", hasApplied ? applied.voice : 0)) {
                 e.voice = id;
                 Touched(e);
@@ -1133,23 +1093,8 @@ namespace Menu
             bool openMove = false;
             if (showOverride) {
                 BeginRow("Override the modded follower voiced .esp",
-                    s.real ? "Ticked: this NPC (the voice's own NPC) is your follower with this preset, race and name.\n"
-                             "Untick, then Apply Settings: it is given back (own look, name and outfit, sent to its own place)\n"
-                             "and a free Lazy Followers slot becomes the follower with this preset, race and name and the\n"
-                             "NPC's voice (voice only - its mod's lines are swapped in). The follower's gear goes along.\n"
-                             "A voice picked that needs no Override (e.g. EvenToned): this box hides and Apply Settings gives\n"
-                             "the NPC back the same way - the free slot gets the picked voice.\n"
-                             "Another modded follower's voice picked (box ticked) + Apply Settings: this NPC is given back and\n"
-                             "that voice's own NPC becomes the follower with this preset, race and name (gear and Keep boxes go along).\n"
-                             "An NPC with its own follower system (e.g. Sofia): recruit, wait and dismiss it with its own dialogue;\n"
-                             "follower frameworks like NFF do not list it."
-                           :"Off: the follower only borrows the voice - its mod's lines are swapped in; the voice's own NPC\n"
-                             "(e.g. Sofia) stays as it is. Several followers can share one voice.\n"
-                             "On: Apply Settings makes the voice's own NPC the follower with this preset, race and name -\n"
-                             "its own voice, dialogue, quests and scripts (its look changes while it is your follower);\n"
-                             "this slot goes back to storage. One follower per voice; untick it there (or Remove) to give the NPC back.\n"
-                             "An NPC with its own follower system (e.g. Sofia) follows through its own dialogue - NFF does not list it.\n"
-                             "Shown only for a modded follower's voice whose own NPC is in your game.",
+                    s.real ? "On: this modded NPC itself is your follower, with your preset, race and name.\nTurn it off and Apply Settings to give the NPC back. A normal follower takes its place\nwith the same look and voice, and keeps the gear.\nNPCs with their own follower system (like Sofia) use their own dialogue to follow, wait and leave."
+                           :"Off: your follower just borrows this voice and its lines. The real NPC (like Sofia) is left alone.\nOn: the real NPC becomes your follower with your preset, race and name,\nand keeps its own dialogue and quests. Turn it off or Remove to give it back.",
                     false);  // its long name does not widen the section's column (no gap jump when it shows / hides)
                 bool v = e.takeOver;
                 if (Checkbox("##v", &v)) {  // NG (user): ticking only ticks - Apply Settings does (and asks) the rest
@@ -1161,10 +1106,8 @@ namespace Menu
                     Touched(e);
                 }
             }
-            if (ConfirmButton("Apply Settings", s.real ? "Applies name, preset, race and voice to the NPC (full preset apply)\nand summons it to you (like Summon NPC)."
-                                                       : "Applies name, preset, race and voice to the follower (full preset apply)\nand summons it to you (like Summon NPC).\n"
-                                                         "With Override the modded follower voiced .esp on and a modded voice whose own NPC is in your game (e.g. Sofia): that NPC\n"
-                                                         "becomes the follower with this preset, race and name (its own voice and dialogue); this slot goes back to storage.",
+            if (ConfirmButton("Apply Settings", s.real ? "Puts the new name, preset, race and voice on the NPC and brings it to you."
+                                                       : "Puts the new name, preset, race and voice on the follower and brings it to you.\nWith Override on, the modded NPC (like Sofia) becomes your follower instead.",
                     std::format("Apply settings to {}?", who), e.presetFile.empty())) {
                 Touched(e);  // what was applied stays shown
                 if (e.takeOver && holder >= 0) {
@@ -1190,8 +1133,7 @@ namespace Menu
             // line) - while the picked voice's own NPC has a follower system of its own mod (Lists::ownSystemVoices)
             if (showOverride && lists.ownSystemVoices.contains(e.voice)) {
                 TextColored(kWarnOrange, "When Override is ticked this follower has its own follower system.");
-                Tooltip("Its own mod handles following (e.g. Sofia): recruit, wait and dismiss it with its own dialogue.\n"
-                        "Follower frameworks like NFF do not list it (Walk With Me does).");
+                Tooltip("Its own mod handles following (like Sofia). Use its own dialogue to recruit, wait or dismiss it.\nNFF won't list it.");
             }
             if (openMove) {
                 OpenPopup("Override already in use##moveOverride");
@@ -1213,13 +1155,13 @@ namespace Menu
             }
 
             if (!lists.npcPresets.empty() && !s.real) {
-                Section("NPC Preset", "Followers saved with \"Save Each NPC Separately\" (Data/SKSE/Plugins/LazyFollowers/LazyFollowersNPCs).");
+                Section("NPC Preset", "Followers you saved with Save Each NPC Separately.");
                 if (g_npcPresetFor != g_selected || std::find(lists.npcPresets.begin(), lists.npcPresets.end(), g_npcPreset) == lists.npcPresets.end()) {
                     const auto mine = who + ".json";
                     g_npcPreset = std::find(lists.npcPresets.begin(), lists.npcPresets.end(), mine) != lists.npcPresets.end() ? mine : lists.npcPresets.front();
                     g_npcPresetFor = g_selected;
                 }
-                BeginRow("NPC Preset", "Saved follower: name, preset, race, voice, style, class, spells and gear.");
+                BeginRow("NPC Preset", "A saved follower, with its look, voice, stats, spells and gear.");
                 if (BeginSolidCombo("##v", g_npcPreset.c_str(), g_rowWidth)) {
                     for (auto& p : lists.npcPresets) {
                         if (Selectable(p.c_str(), p == g_npcPreset)) {
@@ -1229,7 +1171,7 @@ namespace Menu
                     EndCombo();
                 }
                 EndRowNoReset();
-                if (ConfirmButton("Load NPC Preset", "Applies the saved follower to this slot and summons it (the slot becomes male or female as saved).",
+                if (ConfirmButton("Load NPC Preset", "Loads the saved follower here and brings it to you.",
                         std::format("Apply preset {} to {}?", g_npcPreset, who), g_npcPreset.empty())) {
                     g_pending.erase(g_selected);
                     LF::LoadNPCPreset(g_selected, g_npcPreset);
@@ -1251,32 +1193,27 @@ namespace Menu
             // Its follow state can not be read: Sofia's / NFF's follower aliases stay filled after their own dismiss.
             if (s.Active() && live.enabled && !s.home) {
                 NextTo("Storage");
-                if (ConfirmButton("Storage", s.real ? "Sends the NPC home (its own place in the world - its own quests keep working); it stays taken over:\n"
-                                                      "preset, name, voice, stats, spells and gear are KEPT (Remove gives it back). It stops following\n"
-                                                      "first (its own mod's dismiss). Summon NPC brings it back. Settings > Hotkey > Storage does the same."
-                                                    : "Sends the follower to the Lazy Followers storage - preset, name, voice, stats, spells and gear are KEPT\n"
-                                                      "(Remove resets them). It stops following first. Summon NPC brings it back as it was.\n"
-                                                      "Settings > Hotkey > Storage does the same for the follower you look at.",
+                if (ConfirmButton("Storage", s.real ? "Sends the NPC back home. It keeps your changes. Summon NPC brings it back.\nRemove gives it its own look back."
+                                                    : "Puts the follower away in storage. Everything about it is kept.\nSummon NPC brings it back just as it was.",
                         s.real ? std::format("Send {} home? (everything kept, still taken over)", who) : std::format("Send {} to storage? (everything kept)", who))) {
                     LF::Store(g_selected);
                 }
             }
             NextTo("Remove");
-            if (s.real ? ConfirmButton("Remove", "Gives the NPC its own look and name back and takes it off the Follower list;\nit goes back to its own place in the world (its own mod may still call it a follower).",
+            if (s.real ? ConfirmButton("Remove", "Gives the NPC its own look and name back, sends it home and takes it off your list.",
                              std::format("Remove {}? (own look and name back, sent to its own place)", who))
-                       : ConfirmButton("Remove", "Resets all changes to the follower, sends it back to storage and takes it off the Follower list.",
+                       : ConfirmButton("Remove", "Undoes all changes, puts the follower away and takes it off your list.",
                              std::format("Remove {}? (all changes reset, back to storage)", who))) {
                 g_pending.erase(g_selected);
                 LF::Dismiss(g_selected);
             }
             if (live.loaded) {
                 NextTo("Copy Kit");
-                if (ConfirmButton("Copy Kit", "Copies your whole inventory to the follower (not gold or quest items; what it already has is not doubled).\n"
-                                                  "Include Equipment: also what you wear. Auto Equip: puts that on the follower.", std::format("Copy your inventory to {}?", who))) {
+                if (ConfirmButton("Copy Kit", "Gives the follower a copy of your inventory. Gold and quest items are left out,\nand nothing it already has gets doubled.", std::format("Copy your inventory to {}?", who))) {
                     LF::CopyKit(g_selected);
                 }
             }
-            BeginRow("Auto Equip", "Copy Kit also puts on the armor and weapons you wear. WARNING - can crash the game (as in the original mod).");
+            BeginRow("Auto Equip", "The follower also puts on the gear you're wearing. Careful: this can crash the game.");
             {
                 bool v = LF::AutoEquip();
                 if (Checkbox("##v", &v)) {
@@ -1286,8 +1223,7 @@ namespace Menu
                     LF::SetAutoEquip(false);
                 }
             }
-            BeginRow("Include Equipment", "Copy Kit also copies the armor and weapons you are wearing (on by default).\n"
-                                          "Off: only the rest of your inventory is copied, and Auto Equip has nothing to put on.");
+            BeginRow("Include Equipment", "Also copy the armor and weapons you're wearing.");
             {
                 bool v = LF::IncludeEquipment();
                 if (Checkbox("##v", &v)) {
@@ -1299,26 +1235,26 @@ namespace Menu
             }
 
             Section("All Followers");
-            if (ConfirmButton("Apply to All", "Does a FULL preset reload on all followers.",
+            if (ConfirmButton("Apply to All", "Reloads every follower's preset from scratch.",
                     "Force full update of all followers?\nWarning - will reapply / override all tints, overlays etc. from their presets.")) {
                 LF::RefreshAll();
             }
             NextTo("Summon All");
-            if (ConfirmButton("Summon All", "Summons every follower that is not following you right now.", "Summon all unassigned followers?")) {
+            if (ConfirmButton("Summon All", "Brings every follower who isn't with you right now.", "Summon all unassigned followers?")) {
                 LF::SummonAll();
             }
             if (snap.fgt) {
                 NextTo("Followers Travel");
-                if (ConfirmButton("Followers Travel", "Followers not following you are handed to Follower Goes on a Trip (max 24 in total).",
+                if (ConfirmButton("Followers Travel", "Sends followers who aren't with you on a trip (Follower Goes on a Trip, up to 24).",
                         "Summon all unassigned followers and send them on a trip?")) {
                     LF::SendTravel();
                 }
             }
 
             // NG (user): also for a taken-over NPC (its own style / class come back on Remove)
-            Section("Behaviour", s.real ? "Combat style and class are applied right away.\nRemove (or giving it back) puts the NPC's own ones back."
-                                        : "Combat style and class are applied right away.");
-            BeginRow("Combat Style", "One of the 10 Lazy Followers combat styles (edit them on the Combat Styles page).");
+            Section("Behaviour", s.real ? "These change right away. Remove gives the NPC its own back."
+                                        : "These change right away.");
+            BeginRow("Combat Style", "How the follower fights. Edit the styles on the Combat Styles page.");
             if (!LF::StylesEnabled()) {
                 TextDisabled("Disabled (Settings)");
             } else {
@@ -1330,7 +1266,7 @@ namespace Menu
                 }
             }
             EndRowNoReset();
-            BeginRow("Class", "The follower's class (skill growth).");
+            BeginRow("Class", "The follower's class. It decides which skills grow.");
             if (!LF::ClassesEnabled()) {
                 TextDisabled("Disabled (Settings)");
             } else if (auto id = ChoiceSearchCombo("##v", lists.classes, s.npcClass)) {
@@ -1351,7 +1287,7 @@ namespace Menu
         constexpr std::array<const char*, LF::kSkillCount> kSkillLabels{ "One-Handed", "Two-Handed", "Archery", "Block", "Smithing", "Heavy Armor", "Light Armor",
             "Pickpocket", "Lockpicking", "Sneak", "Alchemy", "Speech", "Alteration", "Conjuration", "Destruction", "Illusion", "Restoration", "Enchanting" };
 
-        constexpr const char* kStatResetTip = "Back to the value it had before you changed it";
+        constexpr const char* kStatResetTip = "Back to the value before you changed it";
 
         void __stdcall RenderStats()
         {
@@ -1370,7 +1306,7 @@ namespace Menu
             const auto& s = snap.slots[g_selected];
 
             // NG 1.1 (user): Reset per row = the value before the first change (kept in the save)
-            Section("Stats", "Type a value and press Enter (Papyrus ForceActorValue, like the MCM).\nReset = the value it had before you changed it.");
+            Section("Stats", "Type a value and press Enter.");
             for (int i = 0; i < LF::kStatCount; ++i) {
                 // AttackDamageMult was a 0-2 slider in the MCM
                 if (!BeginRow(kStatLabels[i], i == 2 ? "Attack damage multiplier (0 - 2)." : kStatNames[i])) {
@@ -1390,7 +1326,7 @@ namespace Menu
                 }
             }
 
-            Section("Skills", "Drag and release to set (0 - 100).\nReset = the value it had before you changed it.");
+            Section("Skills", "Drag to set it (0 - 100).");
             for (int i = 0; i < LF::kSkillCount; ++i) {
                 if (!BeginRow(kSkillLabels[i])) {
                     continue;
@@ -1405,7 +1341,7 @@ namespace Menu
                 }
             }
 
-            if (ResetAllButton("Every stat and skill you changed back to the value it had before.",
+            if (ResetAllButton("Puts every stat and skill you changed back.",
                     std::format("Reset all stats and skills of {}?", SlotLabel(s, g_selected)), s.statDefaults.empty())) {
                 LF::ResetAllStats(g_selected);
             }
@@ -1487,8 +1423,7 @@ namespace Menu
             // NG 1.1 (user): folders like Actor Control's Animation Storage - one scroll box, a folder per magic
             // school, "Search these files..." inside the open folder; an open folder hides the others (only
             // with an empty search box - a search shows every folder with a match).
-            Section("Spells", "Click a spell to add it to the follower (click again to remove). (L) / (R) = hand, (-) = either.\n"
-                              "Folders = magic school of the spell's strongest effect.");
+            Section("Spells", "Click a spell to give it to the follower, click again to take it away.\n(L) and (R) mean left or right hand, (-) either.");
             SetNextItemWidth(320.0f);
             InputTextWithHint("##spellsearch", "Search folders and spells...", g_spellSearch.data(), g_spellSearch.size());
             if (g_spellSearch[0]) {
@@ -1501,7 +1436,7 @@ namespace Menu
             TextDisabled("%zu spells in %zu folders", spells.size(), LF::kSpellSchools.size());
             if (!LF::AllSpellsLoaded()) {
                 NextTo("Load All Spells");
-                if (ConfirmButton("Load All Spells", "Adds every playable spell of your load order to this list.\nCan be a long list, and not every spell works on NPCs.",
+                if (ConfirmButton("Load All Spells", "Adds every spell in your game to this list. It's a long list, and not every spell works on NPCs.",
                         "Scan the load order and add all playable spells?")) {
                     LF::LoadAllSpells();
                 }
@@ -1631,7 +1566,7 @@ namespace Menu
                     }
                 }
                 LabelValue("Uses:", "%s", uses >= 0 ? snap.styleNames[uses].c_str() : "(not a Lazy Followers style)");
-                Tooltip("The combat style this follower uses (change it on the Followers page > Behaviour).");
+                Tooltip("The combat style this follower uses. Change it on the Followers page.");
             }
             DrawNotice();
 
@@ -1646,7 +1581,7 @@ namespace Menu
                 g_styleNameFor = g_styleIndex;
             }
 
-            Section("Combat Style", "The 10 combat styles followers can use (Followers page > Combat Style).\nChanges are kept in the save; Settings > Save Config writes them to a file.",
+            Section("Combat Style", "The 10 combat styles your followers can use. Changes are saved with your game.",
                 false);
             BeginRow("Combat Style");
             if (const int p = SearchCombo("##v", snap.styleNames[g_styleIndex].c_str(), LF::kStyles, g_styleIndex,
@@ -1704,7 +1639,7 @@ namespace Menu
                 }
             }
 
-            if (ResetAllButton("Every value of this combat style and its name back to the defaults.",
+            if (ResetAllButton("Puts this combat style and its name back to default.",
                     std::format("Reset all values of {} to the defaults?", snap.styleNames[g_styleIndex]))) {
                 LF::ResetStyle(g_styleIndex);
                 g_styleNameFor = -1;  // reload the name box
@@ -1755,15 +1690,7 @@ namespace Menu
         // a_opened: the page / window was just opened (the actor looked at may be ticked then).
         void DrawNearbyActors(const LF::Snapshot& a_snap, bool a_opened)
         {
-            Section("Nearby Actors", "Scan the area and tick the actor Save Actor Preset saves (one at a time).\n"
-                                     "An NPC you click with the console open is added and ticked by itself; so is the last NPC you looked at\n"
-                                     "while nothing is selected in the console (the console selection comes first).\n"
-                                     "The Open Inventory hotkey (Settings > Hotkey) opens the ticked NPC's inventory.\n"
-                                     "You are always first in the list. Opening this page scans once, and so does\n"
-                                     "loading a save or entering a new cell (2 seconds later, when the NPCs there have loaded).\n\n"
-                                     "Save Actor Preset writes the actor's RaceMenu look as Data/SKSE/Plugins/CharGen/Exported/<name>.jslot\n"
-                                     "(the file \"skee preset-save <name>\" makes - it shows up in the Followers page's Preset list)\n"
-                                     "and its face tint as Data/Textures/CharGen/Exported/<name>.dds. No console needed.");
+            Section("Nearby Actors", "Tick someone near you to save their look as a preset.\nThe NPC you last looked at or clicked in the console gets ticked for you.\nThe saved preset shows up in the Followers page's Preset list.");
             if (!ShowGroup("Nearby Actors Scan radius Scan nearby NPCs Save Actor Preset Preset Name")) {
                 return;
             }
@@ -1777,7 +1704,7 @@ namespace Menu
                 if (IsItemDeactivatedAfterEdit()) {
                     LF::SetScanRadius(r);
                 }
-                Tooltip("How far around you Scan nearby NPCs looks.");
+                Tooltip("How far around you to look for NPCs.");
                 NextToWidth(CalcTextSize("Scan radius").x);
                 AlignTextToFramePadding();
                 TextUnformatted("Scan radius");
@@ -1788,8 +1715,7 @@ namespace Menu
                     LF::ScanNearby();
                 }
                 EndDisabled();
-                Tooltip("Scans now. It also scans by itself when you open this page, load a save or enter a new cell -\n"
-                        "one quick pass each time, nothing runs in between. Only NPCs loaded near you are checked.");
+                Tooltip("Looks for NPCs near you. It also does this when you open the page, load a save or change area.");
                 const bool isDefault = LF::ScanRadius() == LF::kDefaultScanRadius;
                 NextToWidth(kResetWidth);
                 BeginDisabled(isDefault);
@@ -1892,7 +1818,7 @@ namespace Menu
                 }
             }
             Spacing();
-            if (BeginRow("Preset Name", "The file name (no extension). Characters like \\ / : * ? are removed.")) {
+            if (BeginRow("Preset Name", "The preset's name.")) {
                 InputTextWithHint("##v", "Name", g_presetName.data(), g_presetName.size());
                 EndRowNoReset();
             }
@@ -1903,7 +1829,7 @@ namespace Menu
             const auto      question = exists ? std::format("{}.jslot already exists. Overwrite it with {}'s look?", file, target)
                                               : std::format("Save {}'s look as {}.jslot?", target, file);
             const char*     tip = !a_snap.raceMenu ? "Needs RaceMenu." : target.empty() ? "Tick an actor in the list first." :
-                                  file.empty() ? "Type a preset name first." : "Saves the ticked actor's look (RaceMenu's CharGen.SaveCharacterPreset).";
+                                  file.empty() ? "Type a preset name first." : "Saves the ticked person's look as a preset.";
             if (ConfirmButton("Save Actor Preset", tip, question, !can)) {
                 LF::SavePreset(g_pickRef, g_presetName.data());
             }
@@ -1952,19 +1878,26 @@ namespace Menu
         }
 
         constexpr const char* kModesTip =
-            "RaceMenu flags (add them up):\n"
-            "0 Default (full)\n1 Overrides\n2 Body\n3 Overrides + Body\n4 Transforms\n5 Overrides + Transforms\n6 Body + Transforms\n"
-            "7 Overrides + Body + Transforms\n8 Skin\n11 Skin + Body + Overrides\n13 Overrides + Transforms + Skin\n15 All";
+            "What each preset load brings over. Add the numbers up:\n1 Overlays (makeup, paint)\n2 Body shape\n4 Bone sizes (head size, height)\n8 Skin\n15 = everything\n0 = RaceMenu's own default";
 
         // NG 1.5.5 (user: like ShowRaceMenu NPC's): Settings page "Plugin Status" - version, the mods this plugin works
         // with (green = installed), every warning / error logged since the game started (Status).
         void DrawStatus()
         {
-            Section("Plugin Status", "Warnings / errors since the game started (details in SKSE/LazyFollowersNG.log) and the mods it works with.", false);
+            Section("Plugin Status", "Problems found since the game started, and the mods Lazy Followers works with.", false);
             const auto ver = REL::Module::get().version();
             Text("Lazy Followers NG %s - Skyrim %u.%u.%u", SKSE::PluginDeclaration::GetSingleton()->GetVersion().string(".").c_str(), ver.major(),
                 ver.minor(), ver.patch());
-            if (TreeNode("##lfstatusmods", "Mods it works with")) {
+            // user (2026-12-10, as ShowRaceMenu NPC 0.5.56): the warning count first (no tooltip), then Compatible Mods
+            const auto rows = Status::Rows();
+            if (rows.empty()) {
+                TextColored(kAppliedGreen, "Everything on - no warnings since the game started.");
+            } else {
+                const auto errors = std::ranges::count_if(rows, [](const Status::Row& r) { return r.error; });
+                TextColored(kWarnOrange, "%zu warning(s), %zu error(s) since the game started - details in SKSE\\LazyFollowersNG.log",
+                    rows.size() - static_cast<std::size_t>(errors), static_cast<std::size_t>(errors));
+            }
+            if (TreeNode("##lfstatusmods", "Compatible Mods")) {
                 for (const auto& mod : Status::Mods()) {
                     if (mod.found) {
                         TextColored(kAppliedGreen, "%s", mod.name);
@@ -1977,20 +1910,7 @@ namespace Menu
                 }
                 TreePop();
             }
-            const auto rows = Status::Rows();
-            if (rows.empty()) {
-                TextColored(kAppliedGreen, "Everything on - no warnings since the game started.");
-                return;
-            }
-            const auto errors = std::ranges::count_if(rows, [](const Status::Row& r) { return r.error; });
-            TextColored(kWarnOrange, "%zu warning(s), %zu error(s) since the game started - details in SKSE\\LazyFollowersNG.log",
-                rows.size() - static_cast<std::size_t>(errors), static_cast<std::size_t>(errors));
-            if (IsItemHovered()) {
-                SolidTooltip("A line saying 'not hooked' / 'not the expected one' means that part of the mod is off (another mod\n"
-                             "changed the same game code, or a game version this build doesn't know). Include LazyFollowersNG.log\n"
-                             "when you report it.");
-            }
-            if (TreeNode("##lfstatusrows", "Warning")) {
+            if (!rows.empty() && TreeNode("##lfstatusrows", "Warning")) {
                 for (const auto& row : rows) {
                     PushStyleColor(ImGuiCol_Text, row.error ? kErrorRed : kWarnOrange);
                     TextWrapped("%s %s%s", row.firstTime.c_str(), row.text.c_str(), row.count > 1 ? std::format(" (x{})", row.count).c_str() : "");
@@ -2034,7 +1954,7 @@ namespace Menu
                 SolidTooltip("No key");
             }
             const bool unchanged = a_key.vk == start.vk && a_key.mods == start.mods;
-            const auto resetTip = std::format("Back to {} (the key when the game started)", Hotkey::Name(start));
+            const auto resetTip = std::format("Back to {}", Hotkey::Name(start));
             if (EndRow(unchanged, resetTip.c_str())) {
                 if (capturing) {
                     Hotkey::CancelCapture();
@@ -2075,11 +1995,7 @@ namespace Menu
         // ("x of y presets are hidden") stands next to the "x of y selected" count; details only in the log.
         void DrawHidePreset(const LF::Snapshot& a_snap)
         {
-            Section("Presets", "RaceMenu presets in Data/SKSE/Plugins/CharGen/Exported (the Followers page's Preset list).\n"
-                               "Tick presets in the table, then right-click it (also: select all shown / none):\n"
-                               "Hide - renames <name>.jslot, its tint Textures/CharGen/Exported/<name>.dds and head mesh <name>.nif\n"
-                               "to <file>.hidden: gone from the lists, nothing deleted. Unhide - brings hidden ones back.\n"
-                               "Delete - removes the files for good (MO2: from the mod or Overwrite folder they are in).");
+            Section("Presets", "Your presets. Tick some, then right-click the list.\nHide takes them off the lists without deleting anything, Unhide brings them back.\nDelete removes them for good.");
             if (!ShowGroup("Presets Preset Hide Unhide Delete Hidden")) {
                 return;
             }
@@ -2227,7 +2143,7 @@ namespace Menu
                     if (Selectable(hideLabel.c_str(), false, toHide.empty() ? ImGuiSelectableFlags_Disabled : 0)) {
                         g_presetAsk = 1;
                     }
-                    Tooltip(toHide.empty() ? "Tick shown presets first." : "Renames the ticked presets' .jslot, .dds tint and .nif head mesh to <file>.hidden.");
+                    Tooltip(toHide.empty() ? "Tick shown presets first." : "Takes the ticked presets off the lists. Nothing is deleted.");
                     const auto unhideLabel = std::format("Unhide ({})", toUnhide.size());
                     if (Selectable(unhideLabel.c_str(), false, toUnhide.empty() ? ImGuiSelectableFlags_Disabled : 0)) {
                         int done = 0;
@@ -2236,19 +2152,19 @@ namespace Menu
                             if (Files::UnhidePreset(r->file, err)) {
                                 ++done;
                             } else {
-                                logger::warn("Unhide {}: {}", r->name, err);
+                                logger::warn("Couldn't unhide {} ({})", r->name, err);
                             }
                         }
                         PresetNotice(PresetResult(done, toUnhide.size(), "unhidden"), done != static_cast<int>(toUnhide.size()));
                         g_presetSel.clear();
                         LF::RebuildLists();
                     }
-                    Tooltip(toUnhide.empty() ? "Tick hidden presets first." : "Renames the ticked hidden presets back to .jslot (and their .dds tint / .nif head mesh).");
+                    Tooltip(toUnhide.empty() ? "Tick hidden presets first." : "Brings the ticked presets back.");
                     const auto deleteLabel = std::format("Delete ({})", toDelete.size());
                     if (Selectable(deleteLabel.c_str(), false, toDelete.empty() ? ImGuiSelectableFlags_Disabled : 0)) {
                         g_presetAsk = 2;
                     }
-                    Tooltip(toDelete.empty() ? "Tick presets first." : "Deletes the ticked presets for good (.jslot + .dds tint + .nif head mesh).");
+                    Tooltip(toDelete.empty() ? "Tick presets first." : "Deletes the ticked presets for good.");
                     EndPopup();
                 }
                 EndTable();
@@ -2282,7 +2198,7 @@ namespace Menu
                     if (Files::DeletePreset(r->file, err)) {
                         ++done;
                     } else {
-                        logger::warn("Delete {}: {}", r->name, err);
+                        logger::warn("Couldn't delete {} ({})", r->name, err);
                     }
                 }
                 PresetNotice(PresetResult(done, toDelete.size(), "deleted"), done != static_cast<int>(toDelete.size()));
@@ -2315,13 +2231,12 @@ namespace Menu
             // NG (user): Apply Delay removed (a load pass waits for the follower's 3D itself; fixed 1 s after it loads)
             // NG (user): RM Full Mode + RM Lite Mode merged into one setting
             GlobalSlider("RaceMenu Mode", LF::Global::kLiteMode, 0, 15, "%d",
-                (std::string("RaceMenu flags for every preset apply: Apply Settings / Apply to All / NPC Preset and whenever a follower loads.\n"
-                             "Body (2) is only applied right after Apply Settings / Apply to All / NPC Preset, so a body changed later stays.\n\n") +
+                (std::string("What each preset load brings over. Body shape only goes on when you apply,\nso body changes you make later stay.\n\n") +
                     kModesTip)
                     .c_str());
 
             Section("Behaviour");
-            if (BeginRow("Sandboxing", "Followers not following you use the default sandbox package when idle.\nTurn off if another mod handles them.")) {
+            if (BeginRow("Sandboxing", "Followers who aren't with you wander around and keep busy.\nTurn off if another mod controls them.")) {
                 bool v = LF::GetGlobal(LF::Global::kSandbox) != 0;
                 bool changed = Checkbox("##v", &v);
                 if (EndRow(v == (LF::GlobalDefault(LF::Global::kSandbox) != 0))) {
@@ -2332,46 +2247,39 @@ namespace Menu
                     LF::SetGlobal(LF::Global::kSandbox, v ? 1 : 0);
                 }
             }
-            FlagRow("Custom Combat Styles", "Followers use the Lazy Followers combat style picked on the Followers page.\nOff also greys out the Combat Styles page.",
+            FlagRow("Custom Combat Styles", "Followers fight with the combat style you picked for them.",
                 LF::StylesEnabled(), LF::SetStylesEnabled);
-            FlagRow("Custom Classes", "Followers use the class picked on the Followers page.", LF::ClassesEnabled(), LF::SetClassesEnabled);
-            FlagRow("Custom Spells", "Off greys out the Spells page. Spells already added stay on the followers.",
+            FlagRow("Custom Classes", "Followers use the class you picked for them.", LF::ClassesEnabled(), LF::SetClassesEnabled);
+            FlagRow("Custom Spells", "Lets you give followers spells. Turning it off keeps spells they already have.",
                 LF::SpellsEnabled(), LF::SetSpellsEnabled);
             // NG (150, user: Storage / summon put a naked follower's clothes back on)
-            FlagRow("Keep Clothes", "Followers keep the clothes you leave them in: the game no longer puts on the best clothes\n"
-                                    "they carry when they load in, change area or are summoned (also after Storage).\n"
-                                    "Other mods that dress followers themselves (outfit managers) are not stopped.\n"
-                                    "Off: the game's normal re-dress. Game 1.6.1170 only.",
+            FlagRow("Keep Clothes", "Followers keep wearing what you put on them. The game stops swapping in\nthe best clothes they carry. Skyrim 1.5.97, 1.6.1170 and 1.7.104.",
                 LF::KeepClothes(), LF::SetKeepClothes);
 
             DrawStatus();  // NG 1.5.5 (user): Plugin Status below Behaviour
 
-            // NG (user): the every-item inventory lists as options (game 1.6.1170 only)
+            // NG (user): the every-item inventory lists as options (game 1.6.1170 / 1.7.104)
             Section("Inventory");
             // NG 1.5.5 (user): ShowRaceMenu NPC's Full Inventory boxes decide when it is installed (it skips our list hooks)
             const bool srmnpc = GetModuleHandleW(L"ShowRaceMenuNPC.dll") != nullptr;
             if (srmnpc) {
                 TextDisabled("ShowRaceMenu NPC is installed - it handles Full Inventory (its Logging page > Options).");
                 if (IsItemHovered()) {
-                    SolidTooltip("ShowRaceMenu NPC has the same Full Inventory Player / NPC boxes and its own decide:\n"
-                                 "these two do nothing while it is installed, so they are greyed out.");
+                    SolidTooltip("ShowRaceMenu NPC has these same options, so set them there.");
                 }
             }
             BeginDisabled(srmnpc);
-            FlagRow("Full Inventory Player", "Your inventory (Tab / I, and your side of Open Inventory) lists every item you carry,\n"
-                                             "also non-playable ones (skins, mod items). Off: the game's normal list.",
+            FlagRow("Full Inventory Player", "Shows every item you carry, even hidden ones like skins and mod items.",
                 LF::FullInventoryPlayer(), LF::SetFullInventoryPlayer);
-            FlagRow("Full Inventory NPC", "The NPC's side of Open Inventory lists every item it carries, also its worn outfit pieces\n"
-                                          "and non-playable items. Off: the game's normal list (like a follower's trade).\n"
-                                          "Children always get the game's normal lists.",
+            FlagRow("Full Inventory NPC", "Shows every item the NPC carries, including its outfit and hidden items.",
                 LF::FullInventoryNPC(), LF::SetFullInventoryNPC);
             EndDisabled();
 
             std::error_code ec;
-            Section("Config Data", "Voices, races and the 10 combat styles (Data/SKSE/Plugins/LazyFollowers/LazyFollowersConfig.json).");
+            Section("Config Data", "Your voice and race lists and the 10 combat styles, saved to a file.");
             if (Show("Load Config Save Config")) {
                 if (std::filesystem::exists(Files::ConfigFile(), ec)) {
-                    if (ConfirmButton("Load Config", "Loads LazyFollowersConfig.json (adds its voices / races, replaces the combat styles).",
+                    if (ConfirmButton("Load Config", "Loads them from the file. Your combat styles get replaced.",
                             "LOAD config from file? Current combat styles will be OVERWRITTEN.")) {
                         LF::LoadConfig();
                     }
@@ -2384,10 +2292,10 @@ namespace Menu
 
             DrawHidePreset(snap);
 
-            Section("NPC Data", "Followers' name, preset, race, voice, sex, style, class, spells and worn gear.");
+            Section("NPC Data", "Your followers, with their look, voice, stats, spells and gear, saved to a file.");
             if (Show("Load All NPCs Save All NPCs to One File Save Each NPC Separately")) {
                 if (std::filesystem::exists(Files::NPCFile(), ec)) {
-                    if (ConfirmButton("Load All NPCs", "Loads LazyFollowersNPC.json into the slots it was saved from.",
+                    if (ConfirmButton("Load All NPCs", "Loads your followers back from the file.",
                             "LOAD followers from file? All current followers will be reset and sent back to storage first.")) {
                         g_pending.clear();
                         LF::LoadAllNPCs();
@@ -2398,53 +2306,39 @@ namespace Menu
                     LF::SaveAllNPCs();
                 }
                 NextTo("Save Each NPC Separately");
-                if (ConfirmButton("Save Each NPC Separately", "Stored in -> Data/SKSE/Plugins/LazyFollowers/LazyFollowersNPCs/<name>.json\n(load them on the Followers page > NPC Preset)",
+                if (ConfirmButton("Save Each NPC Separately", "Saves each follower to its own file. Load them on the Followers page under NPC Preset.",
                         "Save each follower to its own file? Naming convention - followerName.json")) {
                     LF::SaveEachNPC();
                 }
             }
 
             // NG 1.1 (user): hotkeys for the Lazy Followers window (as Actor Control's) and Summon Follower
-            Section("Hotkey", "Keys are read from Windows, so they also work over other menus.\n"
-                              "Click the key button, then press a key (Ctrl / Shift / Alt held with it count). Esc cancels.");
+            Section("Hotkey", "Click a button, then press the key you want. You can hold Ctrl, Shift or Alt with it.\nEsc cancels. These keys work in menus too.");
             if (static bool fixed = false; !fixed && LF::InGame()) {
                 Hotkey::FixShared();  // one key per hotkey (older settings files)
                 fixed = true;
             }
-            HotkeyRow("Open Window", "Opens / closes the Lazy Followers pages in a window of their own (tabs),\n"
-                                     "without opening the SKSE menu. Esc or the window's X closes it.",
+            HotkeyRow("Open Window", "Opens Lazy Followers in its own window.",
                 Hotkey::Key::kOpenWindow, LF::OpenWindowKey(), LF::SetOpenWindowKey);
-            HotkeyRow("Summon Follower", "Summons the follower selected on the Followers page to you (like Summon NPC).\n"
-                                         "No follower selected yet: the first one in the Follower list.",
+            HotkeyRow("Summon Follower", "Brings the follower picked on the Followers page to you.",
                 Hotkey::Key::kSummon, LF::SummonKey(), LF::SetSummonKey);
-            HotkeyRow("Summon All", "Summons every follower that is not following you (like the Summon All button).",
+            HotkeyRow("Summon All", "Brings every follower who isn't with you.",
                 Hotkey::Key::kSummonAll, LF::SummonAllKey(), LF::SetSummonAllKey);
-            HotkeyRow("Storage", "Sends the follower you look at to storage (like the Followers page's Storage button) - preset, name,\n"
-                                 "voice, stats, spells and gear are kept; Summon NPC / Summon Follower bring it back.\n"
-                                 "Looking at no follower: the follower selected on the Followers page. A taken-over NPC is sent home instead.",
+            HotkeyRow("Storage", "Puts away the follower you're looking at. Everything about it is kept.\nNot looking at one? It uses the follower picked on the Followers page.",
                 Hotkey::Key::kStore, LF::StoreKey(), LF::SetStoreKey);
-            HotkeyRow("Save Player Preset", "Asks for a name, then saves YOUR look as a preset (like the console's skee preset-save <name>):\n"
-                                            "the .jslot + the face tint .dds in the CharGen Exported folders, so it shows in the Preset list.\n"
-                                            "Enter saves, Esc cancels.",
+            HotkeyRow("Save Player Preset", "Saves your own look as a preset your followers can use.\nType a name, Enter saves, Esc cancels.",
                 Hotkey::Key::kSavePreset, LF::SavePresetKey(), LF::SetSavePresetKey);
-            HotkeyRow("Open Inventory", "Opens the inventory of the NPC ticked in Nearby Actors (take / give items, like a follower's trade\n"
-                                        "window - any living NPC near you). A new console selection, or a new NPC looked at while nothing is\n"
-                                        "selected in the console, is ticked first. You ticked: your own inventory. The Nearby Actors window\n"
-                                        "stays open - tick another actor there to switch. Closes the Lazy Followers window first.",
+            HotkeyRow("Open NPC Inventory", "Opens the inventory of the person ticked in Nearby Actors, so you can trade items.\nWorks on any living NPC near you.",
                 Hotkey::Key::kOpenInventory, LF::OpenInventoryKey(), LF::SetOpenInventoryKey);
-            HotkeyRow("Equip / Unequip Key", "Hold it and click an item (or press Take / Give) in an NPC's trade window: on the NPC's side the NPC puts it\n"
-                                             "on / takes it off, on your side it is given to the NPC and put on. Weapons, armor, ammo, torches.\n"
-                                             "Ctrl, Shift or Alt alone can be used. Ctrl by default; Clear = off.",
+            HotkeyRow("Equip / Unequip Key", "Hold this key and click an item while trading with an NPC to make them wear it or take it off.",
                 Hotkey::Key::kEquipKey, LF::EquipKey(), LF::SetEquipKey);  // NG 1.5.5
-            HotkeyRow("Nearby Actors Window", "Opens / closes Nearby Actors (scan, the actor list, Save Actor Preset) in a small window of its own,\n"
-                                              "without the SKSE menu. Opening it scans once. Esc or the window's X closes it.",
+            HotkeyRow("Nearby Actors Window", "Opens Nearby Actors in its own small window.",
                 Hotkey::Key::kNearbyWindow, LF::NearbyWindowKey(), LF::SetNearbyWindowKey);
 
             Section("Logging");
             // NG (user): a toggle instead of the Logging Mode drop-down. On = everything in the log file (global 1),
             // off = warnings and errors only (global 2). The old "Console + log file" (0) counts as on.
-            if (BeginRow("Logging", "On: everything Lazy Followers does goes into the log file.\nOff: only warnings and errors.\n"
-                                    "Log: Documents/My Games/Skyrim Special Edition/SKSE/LazyFollowersNG.log")) {
+            if (BeginRow("Logging", "Writes everything Lazy Followers does to its log file. Off: only problems.\nThe log is in Documents/My Games/Skyrim Special Edition/SKSE.")) {
                 bool v = LF::GetGlobal(LF::Global::kTrace) < 2;
                 bool changed = Checkbox("##v", &v);
                 if (EndRow(v == (LF::GlobalDefault(LF::Global::kTrace) < 2))) {
@@ -2456,8 +2350,7 @@ namespace Menu
                 }
             }
 
-            if (ResetAllButton("Every value on this page (RaceMenu mode, behaviour, logging, scan radius) back to its default.\n"
-                               "Files, presets, followers and the hotkey are not touched.",
+            if (ResetAllButton("Puts every setting on this page back to default. Followers, presets and hotkeys stay.",
                     "Reset all settings to their defaults?")) {
                 LF::ResetSettings();
             }
@@ -2691,7 +2584,7 @@ namespace Menu
     void Register()
     {
         if (!SKSEMenuFramework::IsInstalled()) {
-            logger::warn("SKSE Menu Framework is not installed - no menu pages");
+            logger::warn("SKSE Menu Framework isn't installed, so there are no menu pages");
             return;
         }
         SKSEMenuFramework::SetSection("Lazy Followers");

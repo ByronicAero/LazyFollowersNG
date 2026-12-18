@@ -115,6 +115,7 @@ namespace LF
         std::vector<std::string> hiddenPresets; // NG: the same folder's *.jslot.hidden (Settings > Presets > Unhide)
         std::vector<std::string> npcPresets;    // Data/SKSE/Plugins/LazyFollowers/LazyFollowersNPCs/*.json
         std::vector<std::string> erinPresets;   // NG (user): Data/SKSE/Plugins/ErinRace/Preset/*.ini - empty when the Erin race is not installed
+        bool                     erinBlocked = false;  // (173) Erin Preset off on this game (Skyrim 1.7+ or RaceMenu 0.5): Erin Race crashes
         std::unordered_set<RE::FormID> erinRaces;  // NG (user): the Erin races (ErinRace.esm / editor ID "ErinRace...") - Erin Preset shows only for them
     };
 
@@ -290,8 +291,8 @@ namespace LF
     void ResetPovHold();                           // NG: a window closed - the game's "Toggle POV held" (fovSlideMode) off (its key release went to the window)
     void OpenInventory(RE::FormID a_ticked, int a_tries = 0);  // NG (user): Open Inventory hotkey - the ticked actor (an open one is closed first)
     RE::FormID InventoryOpenFor();                 // the actor whose inventory Open Inventory has open now (0 = none)
-    void InstallInventoryHook();                   // kDataLoaded: Open Inventory shows every item (ContainerMenu filter hook, 1.6.1170)
-    void InstallOutfitHook();                      // kDataLoaded: Keep Clothes (NPC outfit update hook, 1.6.1170)
+    void InstallInventoryHook();                   // kDataLoaded: Open Inventory shows every item (ContainerMenu filter hook, 1.6.1170 / 1.7.104)
+    void InstallOutfitHook();                      // kDataLoaded: Keep Clothes (NPC outfit update hook, 1.5.97 / 1.6.1170 / 1.7.104)
     void TeleportTo(int a_slot);
     void Dismiss(int a_slot);                      // reset + back to storage
     void CopyKit(int a_slot);                      // player's worn gear -> follower

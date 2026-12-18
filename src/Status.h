@@ -21,6 +21,12 @@ namespace Status
     // Any thread: every row so far (oldest first).
     std::vector<Row> Rows();
 
+    // kPostPostLoad: logs RaceMenu's version, and a warning (a Plugin Status row) when it is the 0.5 beta.
+    void CheckRaceMenu();
+
+    // (173) true when CheckRaceMenu found RaceMenu 0.5.x (any thread, after kPostPostLoad).
+    bool RaceMenuBeta();
+
     // A mod this plugin has its own handling for, and whether it is installed.
     struct Mod
     {

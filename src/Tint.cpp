@@ -165,7 +165,7 @@ namespace Tint
             return true;
         }
 
-        // The FaceGen tint texture of the actor's loaded face, or nullptr (with a reason).
+        // The FaceGen tint texture of the actor's loaded face (with a reference the caller releases), or nullptr (with a reason).
         ID3D11Texture2D* FindTint(RE::Actor* a_actor, std::string& a_error)
         {
             auto obj = a_actor->GetHeadPartObject(RE::BGSHeadPart::HeadPartType::kFace);
@@ -174,7 +174,7 @@ namespace Tint
                 a_error = "no loaded face";
                 return nullptr;
             }
-            auto prop = geo->GetGeometryRuntimeData().properties[RE::BSGeometry::States::kEffect].get();
+            auto prop = geo->GetGeometryRuntimeData().shaderProperty.get();
             auto shader = prop ? netimmerse_cast<RE::BSLightingShaderProperty*>(prop) : nullptr;
             auto mat = shader ? shader->material : nullptr;
             if (!mat || mat->GetFeature() != RE::BSShaderMaterial::Feature::kFaceGen) {
@@ -184,11 +184,27 @@ namespace Tint
             auto tint = static_cast<RE::BSLightingShaderMaterialFacegen*>(mat)->tintTexture.get();
             // NiSourceTexture's renderer texture starts with its ID3D11Texture2D (NiTexture::RendererData)
             auto data = tint ? reinterpret_cast<RE::NiTexture::RendererData*>(tint->rendererTexture) : nullptr;
-            if (!data || !data->texture) {
-                a_error = "the tint texture is not loaded";
-                return nullptr;
+            if (data && data->texture) {
+                auto tex = reinterpret_cast<ID3D11Texture2D*>(data->texture);  // CommonLib 20.1: REX::W32 copy of the same COM interface
+                tex->AddRef();
+                return tex;
             }
-            return data->texture;
+            // NG (166, user, 1.7.104: RaceMenu 0.5.0.0 writes no tint .dds, so the player's tint is read here): a tint
+            // the game rendered itself (the player's) may have only the shader view set - its texture is the view's resource
+            if (data && data->resourceView) {
+                ID3D11Resource* res = nullptr;
+                reinterpret_cast<ID3D11ShaderResourceView*>(data->resourceView)->GetResource(&res);
+                ID3D11Texture2D* tex = nullptr;
+                if (res) {
+                    res->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&tex));
+                    res->Release();
+                }
+                if (tex) {
+                    return tex;
+                }
+            }
+            a_error = "the tint texture is not loaded";
+            return nullptr;
         }
     }
 
@@ -198,7 +214,9 @@ namespace Tint
             a_error = "no actor";
             return false;
         }
-        auto src = FindTint(a_actor, a_error);
+        ComPtr<ID3D11Texture2D> held;
+        held.p = FindTint(a_actor, a_error);
+        auto src = held.p;
         if (!src) {
             return false;
         }
