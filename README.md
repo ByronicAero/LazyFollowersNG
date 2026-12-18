@@ -3,16 +3,7 @@
 An SKSE plugin that replaces [Lazy Followers](https://www.nexusmods.com/skyrimspecialedition/mods/43312) 0.42.3 by [LazyGirl](https://www.nexusmods.com/profile/LazyGirl?gameId=1704): its Papyrus scripts and MCM are now C++ and **SKSE Menu Framework** pages.
 It uses its own modified copy of `LazyFollowers.esp` and the same files and folders as the original mod, so presets, NPC files and the config carry over.
 
-Version 1.5.7. Built and tested on Skyrim **AE 1.6.1170**, and also tested on **SE 1.5.97** and **AE 1.7.104** (CommonLibSSE-NG 20.1 with Address Library, which also reads the 1.7.99+ format). What runs where:
-
-| Part | 1.5.97 | 1.6.1170 | 1.7.104 |
-|---|---|---|---|
-| Followers, presets, voices, Storage, NFF, Keep Clothes | yes | yes | yes |
-| Every-item inventory lists + Equip / Unequip Key | no | yes | yes |
-| Modded voices: the follower says the voice mod's own lines | yes | yes | yes |
-| Modded voices: the voice mod's greetings / answers shown in the talk menu | no | yes | no |
-| Erin Preset | yes | yes | switched off (see Known issues) |
-| Clearing a taken-over NPC's race-change face on Remove | no | yes | no |
+Version 1.5.7. Built and tested on Skyrim **AE 1.6.1170**, and also tested on **SE 1.5.97** and **AE 1.7.104** (CommonLibSSE-NG 20.1 with Address Library, which also reads the 1.7.99+ format).
 
 ## Requirements
 
