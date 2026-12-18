@@ -161,8 +161,11 @@ namespace LF::detail
         if (blink) {
             chain->Then([a_actor](Papyrus::Done d) { return Papyrus::CallMethod(a_actor, "ObjectReference", "Enable", d, false); });
         }
-        // NG 1.5.6: an active follower with no other follower system to go back to is recruited in NFF (NffRecruit)
-        bool nffRecruit = active && rejoinKind == 0;
+        // (183, user 2026-12-18: "revert 'Summon now also recruits the follower in NFF'") a slot follower is no longer
+        // recruited in NFF by Summon (1.5.6 / 165 did): it stays a plain teammate, and NFF takes it when you pick
+        // "Follow me" or NFF's Import. Only a taken-over NPC that Storage dismissed from NFF is recruited there again
+        // (rejoin kind 1 below).
+        bool nffRecruit = false;
         // NG (user: Vicky kept following after Storage): Storage dismissed a taken-over NPC in its follower system
         // (NFF / its own mod / Skyrim's DialogueFollower) - recruited there again, so it follows you, not only stands here
         if (auto quest = rejoinKind ? Lookup<RE::TESQuest>(rejoinQuest) : nullptr) {

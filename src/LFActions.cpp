@@ -751,7 +751,7 @@ namespace LF
             }
             auto chain = Papyrus::Chain::Make();
             // stops following first (else a follow catch-up could bring it back). NG 1.5.6: NFF's own dismiss when NFF holds it -
-            // Summon recruits slot followers in NFF now (NffRecruit), and NFF keeps its followers in its own aliases
+            // NFF keeps its followers in its own aliases (recruited there by "Follow me" / Import; 183: no longer by Summon)
             AddOwnDismiss(*chain, actor, true);
             chain->ThenDo([actor, name]() { OnMain([actor, name]() { Out(std::format("{} - after its dismiss: {}", name, WornLog(actor))); }); });  // diagnostics (gear)
             if (g_marker) {

@@ -52,8 +52,8 @@ No longer needed: SkyUI / MCM, JContainers, PapyrusUtil, powerofthree's Papyrus 
   - The follower's sex follows the preset; when the preset doesn't say, the picked voice decides.
   - Erin Preset (with the Erin race installed, only for Erin-race followers): loads an Erin race extra preset (extra tints, eye colour set, skin, head-part adjust) on the follower.
   - Keep in New Game (with Pre Summon): the follower comes back in a new game once RaceMenu closes.
-  - With Nether's Follower Framework (NFF) installed, Summon also recruits the follower in NFF (like saying "Follow me"), so NFF's menu shows at once: outfits, "I need a moment of your time (NFF)" and the rest. Not for an NPC with her own follower system (e.g. Sofia).
-  - NFF's talk option **"Add to Framework (Import)"** is NFF's way to take over a follower that has her own follower system (e.g. Sofia), which NFF can't recruit normally. Lazy Followers' followers don't need it: they are normal NFF followers ("Follow me", or Summon). On an NPC with her own follower system, Import makes NFF and her own mod both manage her - only use it if you want that.
+  - With Nether's Follower Framework (NFF) installed, Summon makes the follower your follower but doesn't add her to NFF. To use NFF's menu (outfits, "I need a moment of your time (NFF)" and the rest), talk to her and pick "Follow me".
+  - NFF's talk option **"Add to Framework (Import)"** is NFF's way to take over a follower that has her own follower system (e.g. Sofia), which NFF can't recruit normally. Lazy Followers' followers don't need it: they become normal NFF followers with "Follow me". On an NPC with her own follower system, Import makes NFF and her own mod both manage her - only use it if you want that.
   - NPC Preset, Actions (Summon, Teleport, Storage, Remove, Copy Kit with Auto Equip and Include Equipment), Apply to All / Summon All, Combat Style and Class.
   - Storage: sends a follower to storage without losing anything (preset, name, voice, stats, spells, gear); Summon brings her back as she was. A taken-over NPC is sent home instead and stays taken over: she is dismissed in the follower system she follows you through (Nether's Follower Framework, her own mod or the game's), keeps her outfit and the clothes she wore, and Summon recruits her there again. If another follower mod still holds her, a notice names it.
 - **Stats**: stats and skills, each with Reset (back to the value before you changed it) and Reset All.
@@ -89,7 +89,6 @@ Stats, Combat Styles and Settings have a search box at the top.
 
 - Skyrim 1.7.104 with RaceMenu 0.5.0 (beta): RaceMenu puts no paints / overlays on anyone and writes no face tint .dds with a preset. Lazy Followers NG writes the tint .dds itself (Save Player Preset), so faces get the right colours; paints stay missing until RaceMenu is fixed.
 - Skyrim 1.7.104: Erin Race crashes when an Erin preset goes on an NPC (inside Erin Race; the same preset works on 1.6.1170), so the Erin Preset row is switched off on Skyrim 1.7 and with RaceMenu 0.5. A follower keeps the Erin preset you picked for when it's fixed.
-- Nether's Follower Framework on a **new game**: the follower is in NFF, but NFF's own talk options ("I need a moment of your time (NFF)", outfits) show only after saving and loading once.
 
 **Changes from the original mod**
 
