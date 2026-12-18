@@ -1,120 +1,137 @@
 # Lazy Followers NG
 
-An SKSE plugin that replaces [Lazy Followers](https://www.nexusmods.com/skyrimspecialedition/mods/43312) 0.42.3 by [LazyGirl](https://www.nexusmods.com/profile/LazyGirl?gameId=1704): its Papyrus scripts and MCM are now C++ and **SKSE Menu Framework** pages.
-It uses its own modified copy of `LazyFollowers.esp` and the same files and folders as the original mod, so presets, NPC files and the config carry over.
+A rewrite of [Lazy Followers](https://www.nexusmods.com/skyrimspecialedition/mods/43312) 0.42.3 by [LazyGirl](https://www.nexusmods.com/profile/LazyGirl?gameId=1704) as an SKSE plugin. The old Papyrus scripts and MCM are gone. Everything now runs in C++, and the menus live in **SKSE Menu Framework**.
 
-Version 1.5.7. Built and tested on Skyrim **AE 1.6.1170**, and also tested on **SE 1.5.97** and **AE 1.7.104** (CommonLibSSE-NG 20.1 with Address Library, which also reads the 1.7.99+ format).
+It comes with its own updated copy of `LazyFollowers.esp` and uses the same files and folders as the original, so your presets, NPC files and config carry over.
+
+Version 1.5.7. Made and tested on Skyrim **AE 1.6.1170**, and also tested on **SE 1.5.97** and **AE 1.7.104**.
 
 ## Requirements
 
-| Mod | Version (tested) |
+| Mod | Version I tested with |
 |---|---|
-| Skyrim Special Edition / Anniversary Edition | 1.6.1170 (also tested: 1.5.97, 1.7.104) |
-| SKSE64 | the one for your game version (1.6.1170: 2.2.6; 1.7.104: 2.3.x) |
-| Address Library for SKSE Plugins | the one for your game version (1.6.1170: 13.0 All in one; 1.7.104: its 1.7.104 files) |
+| Skyrim Special Edition / Anniversary Edition | 1.6.1170 (also works on 1.5.97 and 1.7.104) |
+| SKSE64 | the one for your game version (1.6.1170: 2.2.6, 1.7.104: 2.3.x) |
+| Address Library for SKSE Plugins | the one for your game version (1.6.1170: 13.0 All in one, 1.7.104: its 1.7.104 files) |
 | SKSE Menu Framework | 3.23 |
-| RaceMenu | the one for your game version (1.6.1170: 0.4.20; 1.7.104: 0.5.0.0 beta, see Known issues) |
+| RaceMenu | the one for your game version (1.6.1170: 0.4.20, 1.7.104: 0.5.0.0 beta, see Known issues) |
 
 Optional:
 
-| Mod | Version (tested) | For |
+| Mod | Version | What it adds |
 |---|---|---|
-| Erin Race | 1.4.28 (its interface version 6 or newer) | the Erin Preset row (Erin race extra presets; switched off on 1.7.104, see Known issues) |
+| Erin Race | 1.4.28 (interface version 6 or newer) | the Erin Preset option (Erin's extra presets). Off on 1.7.104, see Known issues |
 
 Recommended:
 
-| Mod | For |
+| Mod | Why |
 |---|---|
-| Relationship Dialogue Overhaul - RDO SE | more and better follower dialogue |
+| Relationship Dialogue Overhaul - RDO SE | lots more follower dialogue |
 | Relationship Dialogue Overhaul - Update and MCM | the RDO update and its MCM |
 
-Both work with Lazy Followers NG's followers: they get RDO's follower lines in their own voice.
+Both work fine with Lazy Followers NG. Your followers get RDO's lines in their own voice.
 
-The original Lazy Followers mod is **not** needed: this mod brings its own esp.
-No longer needed: SkyUI / MCM, JContainers, PapyrusUtil, powerofthree's Papyrus Extender, Mu Dynamic NPC Replacer.
+You **don't** need the original Lazy Followers, since this mod brings its own esp. You also don't need SkyUI / MCM, JContainers, PapyrusUtil, powerofthree's Papyrus Extender or Mu Dynamic NPC Replacer for it any more.
 
 ## Features
 
-**Pages** (SKSE Menu Framework section "Lazy Followers", or their own window with a hotkey):
+**Pages.** You'll find them in SKSE Menu Framework under "Lazy Followers", or in their own window with a hotkey.
 
 - **Followers**
-  - The Follower list shows only followers in use: name and base form ID, searchable. Add Follower takes the next free slot.
-  - Distance and location of the selected follower.
-  - Appearance: name, preset, race and Female / Male / Other Voice, all searchable drop-downs. Races and voices from mods show their plugin, e.g. "Nord UBE [UBE_AllRace.esp]"; base-game ones have no tag. Female / Male Voice list the original mod's voices, every other voice is under Other Voice. Picking a preset switches Race to the race it was made for. Apply Settings applies the preset, then brings the follower to you (not when it is already next to you). A green "Applied" shows next to Apply Settings while the choices match what the follower has, and on the follower's current entry in every drop-down (search "Applied" to find it).
-  - The follower's sex follows the preset; when the preset doesn't say, the picked voice decides.
-  - Erin Preset (with the Erin race installed, only for Erin-race followers): loads an Erin race extra preset (extra tints, eye colour set, skin, head-part adjust) on the follower.
-  - Keep in New Game (with Pre Summon): the follower comes back in a new game once RaceMenu closes.
-  - With Nether's Follower Framework (NFF) installed, Summon makes the follower your follower but doesn't add her to NFF. To use NFF's menu (outfits, "I need a moment of your time (NFF)" and the rest), talk to her and pick "Follow me".
-  - NFF's talk option **"Add to Framework (Import)"** is NFF's way to take over a follower that has her own follower system (e.g. Sofia), which NFF can't recruit normally. Lazy Followers' followers don't need it: they become normal NFF followers with "Follow me". On an NPC with her own follower system, Import makes NFF and her own mod both manage her - only use it if you want that.
-  - NPC Preset, Actions (Summon, Teleport, Storage, Remove, Copy Kit with Auto Equip and Include Equipment), Apply to All / Summon All, Combat Style and Class.
-  - Storage: sends a follower to storage without losing anything (preset, name, voice, stats, spells, gear); Summon brings her back as she was. A taken-over NPC is sent home instead and stays taken over: she is dismissed in the follower system she follows you through (Nether's Follower Framework, her own mod or the game's), keeps her outfit and the clothes she wore, and Summon recruits her there again. If another follower mod still holds her, a notice names it.
-- **Stats**: stats and skills, each with Reset (back to the value before you changed it) and Reset All.
-- **Spells**: a folder per magic school with search, and a list of added spells (right-click removes one).
-- **Combat Styles**: the 10 Lazy Followers combat styles with all their values, and a Follower section that opens that follower's style.
-- **Settings**:
-  - Nearby Actors with Save Actor Preset: saves any nearby actor's RaceMenu look and face tint, no console needed. The actor selected in the console, or else the actor you look at, is ticked by itself.
-  - RaceMenu Mode, behaviour options, Config / NPC data files, logging. RaceMenu Mode adds up what a preset brings over (1 overlays, 2 body, 4 bone sizes such as head size and height, 8 skin); the default 11 is the original mod's and leaves out bone sizes - set 15 to bring everything over.
-  - Keep Clothes (on by default): followers keep the clothes you leave them in. The game no longer puts the best clothes they carry back on when they load in, change area or are summoned (also after Storage). Mods that dress followers themselves (outfit managers) are not stopped.
-  - Presets: one table of all RaceMenu presets (search, tick any number). Right-click: Hide (its .jslot, .dds and .nif are renamed to .hidden, nothing deleted), Unhide, Delete. Hidden ones are greyed out. ShowRaceMenu NPC's working files (`SRMNPC_...`) are left out of this table and the Preset list (their files are not touched).
-  - Hotkeys (each with Clear and Reset; one key per hotkey): open the pages as tabs in a window of their own; summon the selected follower; summon all followers; save your own look as a preset (asks a name, like `skee preset-save`); open the inventory of the ticked actor (an NPC's as a trade window, your own as normal; the hotkey again closes it); open Nearby Actors in a window of its own; send the follower you look at to Storage.
+  - The list only shows followers you're using, by name and base form ID, and you can search it. Add Follower takes the next free slot.
+  - Shows how far away the selected follower is and where she is.
+  - Appearance: name, preset, race and voice, all as searchable drop-downs. Races and voices from mods show which plugin they come from, like "Nord UBE [UBE_AllRace.esp]". Female / Male Voice have the original mod's voices, and every other voice is under Other Voice.
+  - Picking a preset also picks the race it was made for. Apply Settings puts the preset on and brings the follower to you, unless she's already next to you. A green "Applied" shows when your choices match what she has, and marks her current pick in every drop-down (search "Applied" to find it).
+  - Her sex follows the preset. If the preset doesn't say, the voice decides.
+  - Erin Preset (only with Erin Race installed, and only for Erin-race followers): puts one of Erin's extra presets on her: extra tints, eye colours, skin and face part tweaks.
+  - Keep in New Game (with Pre Summon): she comes back in a new game once you close RaceMenu.
+  - With Nether's Follower Framework (NFF) installed: Summon makes her your follower, but doesn't add her to NFF. To get NFF's menu (outfits, "I need a moment of your time (NFF)" and so on), talk to her and pick "Follow me".
+  - NFF's **"Add to Framework (Import)"** is for followers with their own follower system, like Sofia, that NFF can't recruit the normal way. Lazy Followers followers don't need it, "Follow me" is enough. If you Import an NPC that has her own follower system, NFF and her own mod will both manage her, so only do it if that's what you want.
+  - Also on this page: NPC Preset, the actions (Summon, Teleport, Storage, Remove, Copy Kit with Auto Equip and Include Equipment), Apply to All / Summon All, Combat Style and Class.
+  - Storage sends a follower away without losing anything: preset, name, voice, stats, spells and gear all stay. Summon brings her back exactly as she was. A taken-over NPC goes home instead and stays taken over. She's dismissed from whatever she follows you through (NFF, her own mod or the base game), keeps her outfit and clothes, and Summon recruits her there again. If another follower mod still has her, you'll get a message saying which one.
+- **Stats**: stats and skills. Each one has a Reset (back to what it was before you changed it), plus Reset All.
+- **Spells**: a folder per magic school with search, and the list of spells you added (right-click one to remove it).
+- **Combat Styles**: the 10 Lazy Followers combat styles with all their values. The Follower section opens that follower's style.
+- **Settings**
+  - Nearby Actors with Save Actor Preset: save the RaceMenu look and face tint of anyone nearby, no console needed. Whoever you selected in the console, or else whoever you're looking at, is ticked for you.
+  - RaceMenu Mode, behaviour options, Config / NPC files and logging. RaceMenu Mode decides what a preset brings over, and you add the numbers up: 1 overlays, 2 body, 4 bone sizes like head size and height, 8 skin. The default 11 is the original mod's and leaves out bone sizes. Set it to 15 to get everything.
+  - Keep Clothes (on by default): followers keep wearing what you left them in. The game stops putting the best clothes they carry back on when they load in, change area or get summoned (also after Storage). Outfit manager mods that dress followers themselves still work as usual.
+  - Presets: one table with all your RaceMenu presets. Search it and tick as many as you like. Right-click to Hide (renames the .jslot, .dds and .nif to .hidden, nothing gets deleted), Unhide or Delete. Hidden ones are greyed out. ShowRaceMenu NPC's working files (`SRMNPC_...`) aren't listed here or in the Preset list, and their files are never touched.
+  - Hotkeys (each with Clear and Reset, one key each):
+    - open the pages as tabs in their own window
+    - summon the selected follower
+    - summon all followers
+    - save your own look as a preset (it asks for a name, like `skee preset-save`)
+    - open the ticked actor's inventory (an NPC's as a trade window, your own as normal; press it again to close it)
+    - open Nearby Actors in its own window
+    - send the follower you're looking at to Storage
 
 Stats, Combat Styles and Settings have a search box at the top.
 
-**Inventory: every item**
+**Seeing every item**
 
-- Open NPC Inventory (hotkey) on an NPC lists everything it carries, also items the game hides: non-playable items (skins, body / physics add-ons, mod items) and its outfit pieces. Your side of that trade window lists everything too. A child's trade window keeps the game's normal lists. Chests, looting, pickpocketing and trading through dialogue stay as in the game.
-- Your own inventory (Tab / I, or Open NPC Inventory on yourself) always lists every item, non-playable ones included.
-- Settings > Inventory: Full Inventory Player and Full Inventory NPC turn either part off (back to the game's normal lists). With ShowRaceMenu NPC installed, its own Full Inventory boxes decide and these two are greyed out.
-- Settings > Plugin Status: version, the mods it works with (green = installed) and every warning / error since the game started (details in LazyFollowersNG.log). It also warns when RaceMenu 0.5.0 (beta) is installed.
-- Equip / Unequip Key (Settings > Hotkey, Ctrl by default): hold it and click an item (or Take / Give) in a living NPC's trade window. On the NPC's side the NPC puts the weapon / armor / ammo / torch on or takes it off; on your side it is given and put on. The NPC may switch back to its own outfit later.
-- Taking a follower's outfit pieces makes the game put her outfit back on her.
+- Open NPC Inventory (a hotkey) shows everything an NPC carries, including what the game normally hides: non-playable items like skins, body and physics add-ons, mod items, and her outfit pieces. Your side of that trade window shows everything too. Children keep the normal lists. Chests, looting, pickpocketing and trading through dialogue work like in the base game.
+- Your own inventory (Tab / I, or Open NPC Inventory on yourself) always shows every item, non-playable ones too.
+- Settings > Inventory: Full Inventory Player and Full Inventory NPC turn either part off again. If you have ShowRaceMenu NPC, its own Full Inventory boxes are used and these two are greyed out.
+- Settings > Plugin Status: the version, the mods it works with (green means installed) and every warning or error since the game started (the details are in LazyFollowersNG.log). It also warns you if RaceMenu 0.5.0 (beta) is installed.
+- Equip / Unequip Key (Settings > Hotkey, Ctrl by default): hold it and click an item, or Take / Give, in a living NPC's trade window. On her side she puts the weapon, armor, ammo or torch on or takes it off. On your side it's given to her and she puts it on. She may switch back to her own outfit later.
+- If you take a follower's outfit pieces, the game puts her outfit back on her.
 
 **Modded follower voices**
 
-- A follower given the voice type of a voiced-follower mod (for example Sofia or Severa) says that mod's own lines: greetings, Follow / Wait / Trade / Part ways answers and its "Can I talk to you?" topics. Lines the mod has no recording for are silenced.
-- Override: with that voice picked, the mod's real NPC can take the follower's place. She gets the follower's preset, race and name, and keeps her own voice, quests and dialogue. Stats, spells, combat style and class can be set on her like on a slot follower. Remove gives back her own look, name, outfit, style, class and her own armor / weapons, dismisses her in her own mod or Nether's Follower Framework (so it doesn't bring her back) and sends her back to her own place. Override can move from one follower to another. Picking a voice that is not hers (e.g. EvenToned) hides the Override box; Apply Settings then gives her back and a normal follower slot takes the preset with that voice.
-- Override also works with a base-game voice that belongs to one single NPC, such as Serana's (`DLC1SeranaVoice`): the real Serana becomes the follower with all her own dialogue. She is part of the Dawnguard questline, so taking her over while a quest still needs her can clash with it.
-- An NPC with her own follower system (e.g. Sofia) is recruited, told to wait and dismissed with her own dialogue; follower frameworks like NFF don't list her, and the Followers page says so. With Walk With Me installed she is registered with it while she follows you, so its Party page lists her.
-- When a follower gets two talk options with the same text from different mods (e.g. "Follow me. I need your help." from the game and from Relationship Dialogue Overhaul), the one from the mod gets the mod's short name: "Follow me. I need your help. (RDO)".
+- Give a follower the voice of a voiced-follower mod (Sofia or Severa, for example) and she says that mod's own lines: greetings, her answers to Follow / Wait / Trade / Part ways, and the mod's "Can I talk to you?" topics. Lines the mod never recorded stay silent.
+- Override: with that voice picked, the mod's real NPC can take the follower's place. She gets the follower's preset, race and name, and keeps her own voice, quests and dialogue. You can set her stats, spells, combat style and class like any other follower. Remove gives her back her own look, name, outfit, style, class, armor and weapons, dismisses her from her own mod or NFF (so it won't bring her back), and sends her home. Override can move from one follower to another. Pick a voice that isn't hers (EvenToned, say) and the Override box disappears. Apply Settings then gives her back, and a normal follower slot takes the preset with that voice.
+- Override also works with a base-game voice that only one NPC has, like Serana's (`DLC1SeranaVoice`). The real Serana becomes your follower with all her own dialogue. She's part of the Dawnguard questline though, so taking her over while a quest still needs her can cause trouble.
+- An NPC with her own follower system (like Sofia) is recruited, told to wait and dismissed with her own dialogue. Follower frameworks like NFF won't list her, and the Followers page tells you that. With Walk With Me installed she's registered with it while she follows you, so she shows up on its Party page.
+- If a follower gets two talk options with the same text from different mods (like "Follow me. I need your help." from the base game and from Relationship Dialogue Overhaul), the mod's one gets its short name added: "Follow me. I need your help. (RDO)".
 
 **Known issues**
 
-- Skyrim 1.7.104 with RaceMenu 0.5.0 (beta): RaceMenu puts no paints / overlays on anyone and writes no face tint .dds with a preset. Lazy Followers NG writes the tint .dds itself (Save Player Preset), so faces get the right colours; paints stay missing until RaceMenu is fixed.
-- Skyrim 1.7.104: Erin Race crashes when an Erin preset goes on an NPC (inside Erin Race; the same preset works on 1.6.1170), so the Erin Preset row is switched off on Skyrim 1.7 and with RaceMenu 0.5. A follower keeps the Erin preset you picked for when it's fixed.
+- Skyrim 1.7.104 with RaceMenu 0.5.0 (beta): RaceMenu doesn't put paints or overlays on anyone, and doesn't save a face tint .dds with a preset. Lazy Followers NG saves the tint itself when you use Save Player Preset, so faces get the right colours. Paints stay missing until RaceMenu gets fixed.
+- Skyrim 1.7.104: Erin Race crashes when an Erin preset goes on an NPC. That happens inside Erin Race (the same preset works fine on 1.6.1170), so the Erin Preset option is off on Skyrim 1.7 and with RaceMenu 0.5. Your followers keep the Erin preset you picked, for when it's fixed.
 
-**Changes from the original mod**
+**What's different from the original mod**
 
-- 100 follower slots; any slot can be male or female (the sex follows the applied preset).
-- New races and voices show up right away (the old lists lived in the save and went out of date).
-- "Save Actor Preset" can no longer crash the game (the old `skee preset-save` console route could).
-- A body preset applied later (OBody etc.) is kept: the preset's body is only applied by Apply Settings / Apply to All / NPC Preset, not on every load.
-- Settings are global (one file for every save), like other SKSE Menu Framework mods.
-- The Shouts page is left out (the MCM itself warned it could corrupt saves).
+- 100 follower slots, and any slot can be male or female (it follows the preset).
+- New races and voices show up straight away. The old lists were stored in your save and went out of date.
+- Save Actor Preset can't crash the game any more (the old `skee preset-save` console way could).
+- A body you set later (OBody and so on) stays. The preset's body only goes on with Apply Settings, Apply to All or NPC Preset, not on every load.
+- Settings are shared by all your saves (one file), like other SKSE Menu Framework mods.
+- There's no Shouts page. The old MCM itself warned it could corrupt saves.
 
 ## The esp
 
-`data/LazyFollowers.esp` is LazyGirl's original esp, modified for this plugin:
+`data/LazyFollowers.esp` is LazyGirl's original esp with a few changes for this plugin:
 
-- all Papyrus scripts removed (the DLL does their work)
-- 20 follower slots added (100 in all)
-- ESL-flagged (ESPFE, takes no load order slot): its form IDs were renumbered to 0x800-0x8FD
+- all Papyrus scripts removed (the DLL does their job now)
+- 20 more follower slots (100 in total)
+- ESL-flagged (ESPFE), so it doesn't take up a load order slot. Its form IDs were renumbered to 0x800-0x8FD.
 
-The file name is unchanged, so it replaces the original esp. Because the form IDs changed, a game save with followers already in slots does not carry them over: export them to NPC files first and load them back after switching. NPC files and the co-save written with the old esp are translated to the new IDs. It is used and modified under the original mod's permissions (modify and re-release with credit). The build packs it into the zip.
+It keeps the same file name, so it replaces the original esp. Because the form IDs changed, followers already in slots in an existing save don't carry over. Export them to NPC files first and load them back after switching. NPC files and the co-save from the old esp are converted to the new IDs automatically. The esp is used and changed under the original mod's permissions (modify and re-release with credit), and the build puts it in the zip.
 
 ## Installing
 
-1. If you have the old Lazy Followers installed, disable it in your mod manager. Keep its Overwrite / output files: presets, NPC files and the config live there.
-2. Install the zip (the plugin DLL plus the modified esp).
+1. If you have the old Lazy Followers, disable it in your mod manager. Keep its Overwrite / output files, because your presets, NPC files and config are in there.
+2. Install the zip (the plugin DLL plus the updated esp).
 
-Existing saves: the old scripts kept each follower's preset and name in the save, so that part is lost. Re-apply presets on the Followers page, or save your followers with the old MCM's "Save each NPC separately" before switching and load them with NPC Preset.
+About existing saves: the old scripts stored each follower's preset and name in the save, and that part is lost. Re-apply the presets on the Followers page. Or, before switching, save your followers with the old MCM's "Save each NPC separately" and load them back with NPC Preset.
 
-Files the mod writes (paths in `Data`; with MO2 new files go to Overwrite): `SKSE/Plugins/LazyFollowers/LazyFollowersNGSettings.json` (settings + hotkeys) and `LazyFollowersNGKeep.json` (Keep in New Game), the old mod's config / NPC files in the same folder, presets in `SKSE/Plugins/CharGen/Exported` + `Textures/CharGen/Exported`, and two helper files: `SKSE/Plugins/CharGen/LazyFollowers/Clean.jslot` (an empty RaceMenu preset) and `SKSE/Plugins/LazyFollowers/ErinReset.ini`. Up to 1.5.3 these were in folders named `LazyFollowersNG` (`SKSE/Plugins/LazyFollowersNG`, `SKSE/Plugins/CharGen/LazyFollowersNG`); those old folders are no longer used and can be deleted. Log: `Documents\My Games\Skyrim Special Edition\SKSE\LazyFollowersNG.log`.
+Files the mod writes (paths are inside `Data`; with MO2 new files end up in Overwrite):
+
+- `SKSE/Plugins/LazyFollowers/LazyFollowersNGSettings.json` (settings and hotkeys) and `LazyFollowersNGKeep.json` (Keep in New Game)
+- the old mod's config and NPC files, in the same folder
+- presets, in `SKSE/Plugins/CharGen/Exported` and `Textures/CharGen/Exported`
+- two helper files: `SKSE/Plugins/CharGen/LazyFollowers/Clean.jslot` (an empty RaceMenu preset) and `SKSE/Plugins/LazyFollowers/ErinReset.ini`
+
+Up to 1.5.3 these were in folders called `LazyFollowersNG` (`SKSE/Plugins/LazyFollowersNG` and `SKSE/Plugins/CharGen/LazyFollowersNG`). Those aren't used any more and you can delete them.
+
+The log is at `Documents\My Games\Skyrim Special Edition\SKSE\LazyFollowersNG.log`.
 
 ## Building
 
-Needs:
+You need:
 
-- Visual Studio 2022 or 2026 (or its Build Tools) with "Desktop development with C++" (includes CMake and Ninja)
+- Visual Studio 2022 or 2026 (or its Build Tools) with "Desktop development with C++" (that includes CMake and Ninja)
 - Git for Windows
 - [vcpkg](https://github.com/microsoft/vcpkg), with the `VCPKG_ROOT` environment variable pointing to it:
   ```
@@ -123,25 +140,25 @@ Needs:
   set VCPKG_ROOT=<full path to that vcpkg folder>
   ```
 
-Then, in an **x64 Native Tools Command Prompt** opened in this folder:
+Then open an **x64 Native Tools Command Prompt** in this folder and run:
 
 ```
 cmake --preset release
 cmake --build --preset release
 ```
 
-CommonLibSSE-NG, spdlog, nlohmann-json, rapidcsv and zlib are downloaded on the first run. The ready-to-install mod folder (`SKSE\Plugins\LazyFollowersNG.dll` + `LazyFollowers.esp`) is `build/release/package/`; zip its contents to install it with a mod manager. The folder path must not contain `&`.
+It uses CommonLibSSE-NG 20.1, which also reads the Address Library format of Skyrim 1.7.99 and newer. The first run downloads CommonLibSSE-NG, spdlog, nlohmann-json, rapidcsv and zlib. The finished mod folder (`SKSE\Plugins\LazyFollowersNG.dll` plus `LazyFollowers.esp`) ends up in `build/release/package/`. Zip what's inside to install it with a mod manager. Don't use a folder path with `&` in it.
 
 ## Layout
 
-| Folder | What |
+| Folder | What's in it |
 |---|---|
-| `src` | `main.cpp` (SKSE messages); the follower logic split by feature: `LFInternal.h` (shared declarations), `LF.cpp` (setup, menu, settings), `LFCore.cpp` (slot state, helpers), `LFAppearance.cpp` (presets, face tint, Erin preset), `LFOtherMods.cpp` (NFF, own follower systems, Wayfarer), `LFSlots.cpp` (reset, summon, lists), `LFSave.cpp` (co-save, settings, Keep in New Game), `LFActions.cpp` (Apply Settings, Summon / Storage / Dismiss, Copy Kit), `LFInventory.cpp` (Open NPC Inventory, every-item lists, Keep Clothes), `LFFiles.cpp` (combat styles, config / NPC files, Nearby Actors, Save Actor Preset); `Files.cpp` (JSON files, presets), `Papyrus.cpp` (safe Papyrus calls), `Tint.cpp` (face tint to .dds), `Menu.cpp` (the pages and the windows), `Hotkey.cpp` (hotkeys), `Status.cpp` (Plugin Status), `Voice.cpp` (modded follower voices), `LipLog.cpp` (lip-sync diagnostics) |
+| `src` | `main.cpp` (SKSE messages). The follower logic, split by feature: `LFInternal.h` (shared declarations), `LF.cpp` (setup, menu, settings), `LFCore.cpp` (slot state, helpers), `LFAppearance.cpp` (presets, face tint, Erin preset), `LFOtherMods.cpp` (NFF, followers' own follower systems, Wayfarer), `LFSlots.cpp` (reset, summon, lists), `LFSave.cpp` (co-save, settings, Keep in New Game), `LFActions.cpp` (Apply Settings, Summon / Storage / Dismiss, Copy Kit), `LFInventory.cpp` (Open NPC Inventory, every-item lists, Keep Clothes), `LFFiles.cpp` (combat styles, config / NPC files, Nearby Actors, Save Actor Preset). Then `Files.cpp` (JSON files, presets), `Papyrus.cpp` (safe Papyrus calls), `Tint.cpp` (face tint to .dds), `Menu.cpp` (the pages and windows), `Hotkey.cpp` (hotkeys), `Status.cpp` (Plugin Status), `Voice.cpp` (modded follower voices), `LipLog.cpp` (lip-sync diagnostics) |
 | `include` | precompiled header, SKSE Menu Framework header |
-| `data` | the modified `LazyFollowers.esp` (packed into the zip) |
+| `data` | the updated `LazyFollowers.esp` (goes into the zip) |
 
 ## Credits
 
-- [LazyGirl](https://www.nexusmods.com/profile/LazyGirl?gameId=1704), creator of [Lazy Followers](https://www.nexusmods.com/skyrimspecialedition/mods/43312): the original mod, its esp, and the scripts and MCM this plugin re-implements.
-- CommonLibSSE-NG, SKSE, SKSE Menu Framework, RaceMenu, Erin Race (its extra preset interface).
+- [LazyGirl](https://www.nexusmods.com/profile/LazyGirl?gameId=1704), who made [Lazy Followers](https://www.nexusmods.com/skyrimspecialedition/mods/43312): the original mod, its esp, and the scripts and MCM this plugin is based on.
+- CommonLibSSE-NG, SKSE, SKSE Menu Framework, RaceMenu, and Erin Race (for its extra preset interface).
 - Written with the help of Claude (Anthropic), an AI assistant.
