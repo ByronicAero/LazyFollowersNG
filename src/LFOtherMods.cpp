@@ -205,6 +205,22 @@ namespace LF::detail
         return dh ? dh->LookupForm<RE::TESQuest>(0x00434F, kNffFile) : nullptr;
     }
 
+    // (184, user: "make it so it only shows for followers that need it") NFF offers "[Add to Framework (Import)]" to every
+    // teammate it doesn't hold. A slot follower has no follower system of its own - "Follow me" is all it needs - so it
+    // goes into NFF's own no-import faction nwsFF_NoImport (0x5C4445): every Import topic checks it, and so does the
+    // import in NFF's quick menu; recruiting ("Follow me") does not. A taken-over NPC (e.g. Sofia) is left alone. Main thread.
+    void HideNffImport(int a_slot)
+    {
+        auto dh = RE::TESDataHandler::GetSingleton();
+        auto actor = ActorOf(a_slot);
+        auto fac = dh ? dh->LookupForm<RE::TESFaction>(0x5C4445, kNffFile) : nullptr;  // none: no NFF, or one without it
+        if (!actor || !fac || IsReal(a_slot) || actor->IsInFaction(fac)) {
+            return;
+        }
+        actor->AddToFaction(fac, 0);
+        Out(std::format("{} - NFF's 'Add to Framework (Import)' hidden (not needed: 'Follow me' adds a Lazy Followers follower)", DisplayName(actor)));
+    }
+
     // a_actor is one of NFF's followers: in its slot faction nwsFF_storedFac (0x0487D2) / nwsFF_FollowerFac or in an alias of an NFF quest.
     bool NffHolds(RE::Actor* a_actor)
     {
@@ -569,5 +585,60 @@ namespace LF::detail
             OnMain([id]() { g_restoring.erase(id); });
         });
         chain->Run();
+    }
+}
+
+namespace LF::detail
+{
+    SeqFormFn        g_seqForm = nullptr;
+    std::atomic<int> g_seqFixed{ 0 };  // entries of NFF's SEQ file corrected at this game start
+
+    // (193, user: NFF's talk options missing on a new game until a save load) NFF 2.8.6b's own
+    // Seq/nwsFollowerFramework.seq lists its start-game quests with plugin number 03 (HearthFires.esm in its master list),
+    // left from when it had 3 masters; it has 5 now, so the game finds none of them. Corrected in memory while the game
+    // reads that file: 03 -> NFF's own number. NFF's files are not changed and none is shipped. A right file is left alone.
+    void SeqFormHook(std::uint32_t* a_id, RE::TESFile* a_file)
+    {
+        if (a_id && a_file && (*a_id >> 24) == 3 && a_file->masterCount > 3 && a_file->masterCount < 0xFE && _stricmp(a_file->fileName, kNffFile.data()) == 0) {
+            *a_id = (a_file->masterCount << 24) | (*a_id & 0xFFFFFF);
+            ++g_seqFixed;
+        }
+        g_seqForm(a_id, a_file);
+    }
+}
+
+namespace LF
+{
+    // (193) Hooks the form ID call in the game's SEQ file reader. RE (capstone): 1.6.1170 and 1.7.104 13883 +0x1F6 -> 14667,
+    // 1.5.97 13799 +0x136 -> 14509. Another version, or a call another mod changed, is left alone.
+    void InstallNffSeqFix()
+    {
+        if (!std::filesystem::exists(std::filesystem::path("Data") / kNffFile)) {
+            return;  // no NFF
+        }
+        const auto runtime = REL::Module::get().version();
+        const bool se = runtime == REL::Version(1, 5, 97, 0);
+        if (!se && runtime != REL::Version(1, 6, 1170, 0) && runtime != REL::Version(1, 7, 104, 0)) {
+            logger::info("NFF new game fix: game {} is not 1.5.97, 1.6.1170 or 1.7.104 - not available", runtime.string("."sv));
+            return;
+        }
+        const auto at = REL::ID(se ? 13799 : 13883).address() + (se ? 0x136 : 0x1F6);
+        if (!IsCallTo(at, REL::ID(se ? 14509 : 14667).address())) {
+            logger::warn("NFF's talk options may be missing on a new game until you save and load: another mod changed the game code our fix needs");
+            return;
+        }
+        auto& tr = Hooks::NewTrampoline(14);
+        g_seqForm = reinterpret_cast<SeqFormFn>(tr.write_call<5>(at, SeqFormHook));
+        logger::info("NFF new game fix: ready");
+    }
+
+    // (193) What the hook did, once the plugins are read.
+    void LogNffSeqFix()
+    {
+        if (g_seqForm) {
+            const int n = g_seqFixed.load();
+            logger::info("NFF new game fix: {}", n ? std::format("{} start-up quests in NFF's Seq file had the wrong plugin number - corrected in memory", n)
+                                                   : std::string("nothing to correct (NFF's Seq file is right, missing, or NFF is off)"));
+        }
     }
 }

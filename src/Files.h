@@ -37,6 +37,7 @@ namespace Files
     int PresetSex(const std::string& a_presetFile);
     // NG (user): the race a preset was made for, from its head parts' valid-race lists. 0 = unknown. Main thread.
     RE::FormID PresetRace(const std::string& a_presetFile);
+    void       StampPresetRace(const std::filesystem::path& a_path, RE::TESRace* a_race);  // (196) writes the race into a preset just saved
     // NG: an empty RaceMenu preset (written once); its key for CharGen.LoadCharacterEx, "" = could not write it.
     // Loading it erases RaceMenu's per-NPC sculpt data and custom face morphs (Remove on a real NPC).
     std::string CleanPresetKey();
@@ -53,6 +54,7 @@ namespace Files
 
     std::optional<nlohmann::json> ReadJson(const std::filesystem::path& a_path);
     bool                          WriteJson(const std::filesystem::path& a_path, const nlohmann::json& a_j);
+    bool                          WriteText(const std::filesystem::path& a_path, const std::string& a_text);
 
     // Case-insensitive key lookup (JContainers keys are case-insensitive; the old scripts wrote "IsFemale"
     // but read "isFemale").

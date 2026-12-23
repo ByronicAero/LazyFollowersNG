@@ -506,7 +506,89 @@ namespace Files
         }
     }
 
-    // NG (user): the race a preset was made for. A .jslot has no race field, so every head part votes for the races
+    static constexpr const char* kPresetRaceKey = "lazyFollowersRace";  // (196) our line in a .jslot: "<plugin>|<local hex>"
+
+    // "<plugin>|<local hex>" -> the race; nullptr = not that, or its plugin is off.
+    static RE::TESRace* RaceFromKey(const nlohmann::json* a_value)
+    {
+        auto dh = RE::TESDataHandler::GetSingleton();
+        if (!dh || !a_value || !a_value->is_string()) {
+            return nullptr;
+        }
+        const auto text = a_value->get<std::string>();
+        const auto bar = text.rfind('|');
+        if (bar == std::string::npos) {
+            return nullptr;
+        }
+        RE::FormID local = 0;
+        const auto hex = std::string_view(text).substr(bar + 1);
+        if (std::from_chars(hex.data(), hex.data() + hex.size(), local, 16).ec != std::errc{}) {
+            return nullptr;
+        }
+        return dh->LookupForm<RE::TESRace>(local & 0xFFFFFF, text.substr(0, bar));
+    }
+
+    // (194, user: Ciel's face broke; 196, user: "Save the race") The race written in a preset, nullptr = none:
+    // - "srmnpcLfLook": { "race": "<plugin>|<local hex>" }: ShowRaceMenu NPC, a follower's preset it edited. Such a look can be
+    //   built from an NPC's own head parts, which say nothing about the race.
+    // - "srmnpcLook": { "race": "<editor ID>" }: a preset saved while editing an NPC with it.
+    // - ours (StampPresetRace).
+    static RE::TESRace* SavedPresetRace(const nlohmann::json& a_preset)
+    {
+        if (auto look = Find(a_preset, "srmnpcLfLook"); look && look->is_object()) {
+            if (auto race = RaceFromKey(Find(*look, "race"))) {
+                return race;
+            }
+        }
+        if (auto look = Find(a_preset, "srmnpcLook"); look && look->is_object()) {
+            if (auto id = Find(*look, "race"); id && id->is_string()) {
+                if (auto race = RE::TESForm::LookupByEditorID<RE::TESRace>(id->get<std::string>())) {
+                    return race;
+                }
+            }
+        }
+        return RaceFromKey(Find(a_preset, kPresetRaceKey));
+    }
+
+    // (196, user: "Save the race" - a UBE Breton and a UBE Nord preset look the same) Writes the race into a preset RaceMenu
+    // just saved, as a first line of its own; the rest of the file stays as RaceMenu wrote it (it ignores keys it doesn't
+    // know). A vampire's normal race is written, as the guess picks it too. Main thread (form lookups).
+    void StampPresetRace(const std::filesystem::path& a_path, RE::TESRace* a_race)
+    {
+        if (a_race && a_race->HasKeywordString("Vampire")) {
+            const std::string_view id = a_race->GetFormEditorID() ? a_race->GetFormEditorID() : "";
+            if (id.ends_with("Vampire")) {
+                if (auto normal = RE::TESForm::LookupByEditorID<RE::TESRace>(id.substr(0, id.size() - 7))) {
+                    a_race = normal;
+                }
+            }
+        }
+        auto file = a_race ? a_race->GetFile(0) : nullptr;
+        if (!file) {
+            return;
+        }
+        std::string text;
+        {
+            std::ifstream in(a_path, std::ios::binary);
+            text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        const auto open = text.find('{');
+        const auto old = nlohmann::json::parse(text, nullptr, false);
+        if (open == std::string::npos || !old.is_object() || old.empty() || old.contains(kPresetRaceKey)) {
+            logger::warn("The race wasn't saved in {} - pick it yourself when you use this preset", a_path.filename().string());
+            return;
+        }
+        const RE::FormID local = a_race->GetFormID() & (file->IsLight() ? 0xFFF : 0xFFFFFF);
+        const auto       key = std::format("{}|{:X}", file->GetFilename(), local);
+        text.insert(open + 1, std::format("\n   \"{}\" : {},", kPresetRaceKey, nlohmann::json(key).dump()));
+        if (nlohmann::json::parse(text, nullptr, false).is_discarded() || !WriteText(a_path, text)) {
+            logger::warn("The race wasn't saved in {} - pick it yourself when you use this preset", a_path.filename().string());
+            return;
+        }
+        logger::info("Preset {}: race {} saved in it", a_path.filename().string(), key);
+    }
+
+    // NG (user): the race a preset was made for: the one saved in it (194, 196), else a guess. A plain .jslot has no race field, so every head part votes for the races
     // of its valid-race list (RNAM; the face part counts 3, the rest 1); the race with most votes wins, ties go to a
     // playable, then a non-vampire race. Cached per file + write time (main thread: form lookups). 0 = unknown.
     RE::FormID PresetRace(const std::string& a_presetFile)
@@ -530,6 +612,12 @@ namespace Files
         }
         std::unordered_map<RE::TESRace*, int> votes;
         if (auto j = ReadJson(path)) {
+            if (auto saved = SavedPresetRace(*j)) {
+                const char* ed = saved->GetFormEditorID();
+                logger::info("Preset {}: race {} {:08X} (saved in it)", a_presetFile, ed && *ed ? ed : saved->GetFullName(), saved->GetFormID());
+                s_cache[key] = { time, saved->GetFormID() };
+                return saved->GetFormID();
+            }
             for (auto hp : PresetHeadParts(*j)) {
                 if (!hp->validRaces) {
                     continue;
@@ -692,15 +780,42 @@ namespace Files
 
     bool WriteJson(const std::filesystem::path& a_path, const nlohmann::json& a_j)
     {
+        return WriteText(a_path, a_j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace));  // a broken name can't throw
+    }
+
+    // Writes a whole file (its folder is made when missing). False = not saved (in the log).
+    bool WriteText(const std::filesystem::path& a_path, const std::string& a_text)
+    {
         std::error_code ec;
         std::filesystem::create_directories(a_path.parent_path(), ec);
-        std::ofstream out(a_path, std::ios::trunc);
-        if (!out) {
-            logger::error("Couldn't save {} - is the file read-only or open in another program?", a_path.string());
-            return false;
+        // (190) written whole next to it, then swapped in: a crash while writing leaves the old file as it was
+        auto temp = a_path;
+        temp += ".tmp";
+        bool written = false;
+        {
+            std::ofstream out(temp, std::ios::trunc | std::ios::binary);
+            out << a_text;
+            out.close();
+            written = static_cast<bool>(out);
         }
-        out << a_j.dump(2);
-        return static_cast<bool>(out);
+        if (written) {
+            std::filesystem::rename(temp, a_path, ec);
+            std::error_code sizeEc;
+            if (!ec && std::filesystem::file_size(a_path, sizeEc) == a_text.size() && !sizeEc) {
+                return true;
+            }
+        }
+        // the swap didn't work here (MO2's virtual folders, a locked file): written directly, as before
+        std::ofstream out(a_path, std::ios::trunc | std::ios::binary);
+        out << a_text;
+        out.close();
+        const bool ok = static_cast<bool>(out);
+        if (ok) {
+            std::filesystem::remove(temp, ec);
+        } else {
+            logger::error("Couldn't save {} - is the file read-only or open in another program?", a_path.string());
+        }
+        return ok;
     }
 
     const nlohmann::json* Find(const nlohmann::json& a_obj, std::string_view a_key)

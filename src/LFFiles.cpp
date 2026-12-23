@@ -379,6 +379,7 @@ namespace LF
             const auto before = std::filesystem::exists(path, ec) ? std::filesystem::last_write_time(path, ec) : std::filesystem::file_time_type{};
             const std::string who = DisplayName(actor);
             const auto        handle = actor->GetHandle();
+            RE::TESRace*      race = actor->GetRace();  // (196, user) written into the preset: the file itself doesn't say it
             // NG 1.2 (user: the player's tint .dds was never written - "the tint texture is not loaded"; the
             // player's face tint is not a plain texture). For the player use RaceMenu's own player save,
             // CharGen.SaveCharacter = what "skee preset-save" does (REA): SKSE\Plugins\CharGen\Exported\<name>.jslot
@@ -386,16 +387,19 @@ namespace LF
             if (actor->IsPlayerRef() && Papyrus::HasFunction("CharGen", "SaveCharacter")) {
                 const auto dds = std::filesystem::path("Data/Textures/CharGen/Exported") / (file + ".dds");
                 const auto ddsBefore = std::filesystem::exists(dds, ec) ? std::filesystem::last_write_time(dds, ec) : std::filesystem::file_time_type{};
-                const bool okPlayer = Papyrus::CallStatic("CharGen", "SaveCharacter", [path, before, dds, ddsBefore, who, file, a_notify](const Papyrus::Variable&) {
+                const bool okPlayer = Papyrus::CallStatic("CharGen", "SaveCharacter", [path, before, dds, ddsBefore, who, file, a_notify, race](const Papyrus::Variable&) {
                     // the tint is exported by a queued RaceMenu task: look a moment later
-                    After(1.5f, [path, before, dds, ddsBefore, who, file, a_notify]() {
+                    After(1.5f, [path, before, dds, ddsBefore, who, file, a_notify, race]() {
                         // main thread: our own tint export below uses the game's D3D context
-                        OnMain([path, before, dds, ddsBefore, who, file, a_notify]() {
+                        OnMain([path, before, dds, ddsBefore, who, file, a_notify, race]() {
                             std::error_code e;
                             const bool jslot = std::filesystem::exists(path, e) && std::filesystem::last_write_time(path, e) != before;
                             bool       tint = std::filesystem::exists(dds, e) && std::filesystem::last_write_time(dds, e) != ddsBefore;
                             // NG (166, user: on 1.7.104 RaceMenu 0.5.0.0 writes the .jslot but no tint .dds -> the follower's
                             // face shows purple): RaceMenu wrote none -> we write the player's face tint ourselves
+                            if (jslot) {
+                                Files::StampPresetRace(path, race);  // (196)
+                            }
                             std::string err;
                             bool        ours = false;
                             if (jslot && !tint) {
@@ -421,7 +425,7 @@ namespace LF
                 SetNotice(okPlayer ? "Saving preset..." : "RaceMenu didn't respond - wait a moment and try again.", !okPlayer);
                 return;
             }
-            const bool ok = Papyrus::CallStatic("CharGen", "SaveCharacterPreset", [path, before, who, file, handle](const Papyrus::Variable&) {
+            const bool ok = Papyrus::CallStatic("CharGen", "SaveCharacterPreset", [path, before, who, file, handle, race](const Papyrus::Variable&) {
                 std::error_code e;
                 const bool      written = std::filesystem::exists(path, e) && std::filesystem::last_write_time(path, e) != before;
                 if (!written) {
@@ -430,7 +434,8 @@ namespace LF
                     return;
                 }
                 // then the face tint, like the console's Textures\CharGen\Exported\<name>.dds (main thread: D3D)
-                OnMain([who, file, handle]() {
+                OnMain([path, who, file, handle, race]() {
+                    Files::StampPresetRace(path, race);  // (196)
                     auto        ref = handle.get();
                     auto        target = ref ? ref->As<RE::Actor>() : nullptr;
                     std::string err;

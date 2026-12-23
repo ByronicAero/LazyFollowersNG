@@ -98,6 +98,7 @@ namespace LF
         g_formsFound = g_lfCount > 0;
         if (g_formsFound) {
             KeepHeadData();  // NG 1.2: real NPC followers' own head data (Remove)
+            KeepFollowerVoices();  // (186) before a save / script adds to the list
         }
         for (int i = 0; g_formsFound && i < kRealSlots; ++i) {
             Slot r;
@@ -180,8 +181,11 @@ namespace LF
         }
         g_erin = iface;
         logger::info("Erin race interface found (version {}) - Erin Preset available", version);
+        if (ErinNeedsCleanList()) {
+            logger::info("Erin Presets on Skyrim 1.7.104: the followers' head part lists are kept clean for Erin Race");
+        }
         if (ErinPresetBlocked()) {  // (173)
-            logger::warn("Erin Presets are switched off: on Skyrim 1.7 or with RaceMenu 0.5, Erin Race crashes when one goes on a "
+            logger::warn("Erin Presets are switched off on this Skyrim / RaceMenu version: Erin Race can crash when one goes on a "
                          "follower. Followers keep the one you picked, and it comes back when this is fixed.");
         }
     }
@@ -198,6 +202,8 @@ namespace LF
         g_dialogueVoices.clear();  // form-list additions of the last game are gone: add again
         LoadSettings();  // global settings over the save's (before ApplyBase: combat styles / classes on or off)
         ApplyLogLevel();
+        g_safeFull.clear();  // (190) the last game's
+        WatchHeadParts();  // (187) 1.7.104 only
         for (int i = 0; i < static_cast<int>(g_slots.size()); ++i) {
             ApplyBase(i);
         }
@@ -553,6 +559,46 @@ namespace LF
         SaveSettings();
     }
 
+    bool SafeMode() { return g_safeMode.load(); }
+
+    // (190, user: "a Safe Mode toggle") On: no pass puts a race / preset / Erin preset on a follower (RefreshAppearance).
+    // Off again: every follower that is out gets its look. At the main menu only this one value is changed in the file:
+    // the settings there are not the game's yet (SaveSettings would write the defaults).
+    void SetSafeMode(bool a_on)
+    {
+        g_safeMode = a_on;
+        logger::info("Safe Mode {}", a_on ? "on" : "off");
+        if (!g_inGame.load()) {
+            auto j = Files::ReadJson(Files::SettingsFile()).value_or(nlohmann::json::object());
+            j["SafeMode"] = a_on;
+            Files::WriteJson(Files::SettingsFile(), j);
+            return;
+        }
+        SaveSettings();
+        if (a_on) {
+            return;
+        }
+        OnMain([]() {
+            for (int i = 0; i < static_cast<int>(g_actors.size()); ++i) {
+                bool active = false;
+                {
+                    std::lock_guard lock(g_lock);
+                    active = g_slots[i].Active();
+                }
+                const bool full = g_safeFull.erase(i) > 0;
+                auto       a = ActorOf(i);
+                if (!active || !a) {
+                    continue;
+                }
+                if (a->Is3DLoaded() && !a->IsDisabled()) {
+                    UpdateFollower(i, full);
+                } else if (full && i < static_cast<int>(g_fullOnLoad.size())) {
+                    g_fullOnLoad[i] = 1;  // when it is there
+                }
+            }
+        });
+    }
+
     float ScanRadius()
     {
         std::lock_guard lock(g_lock);
@@ -583,8 +629,8 @@ namespace LF
             g_spellsEnabled = true;
             g_autoEquip = false;
             g_includeEquip = true;
-            g_fullInvPlayer = true;
-            g_fullInvNpc = true;
+            g_fullInvPlayer = false;
+            g_fullInvNpc = false;
             g_keepClothes = true;
             g_scanRadius = kDefaultScanRadius;
             g_nearbyRows = kDefaultNearbyRows;
@@ -665,6 +711,14 @@ namespace LF
     {
         g_savePresetKey = static_cast<std::uint64_t>(a_key.vk) | (static_cast<std::uint64_t>(a_key.mods) << 32);
         SaveSettings();
+    }
+
+    // (192, user) ShowRaceMenu NPC has the same Open NPC Inventory and Inventory Equip Toggle hotkeys (and Full Inventory):
+    // with it installed ours do nothing and their Settings rows are greyed out. Asked only after every plugin is loaded.
+    bool HasShowRaceMenuNPC()
+    {
+        static const bool on = GetModuleHandleW(L"ShowRaceMenuNPC.dll") != nullptr;
+        return on;
     }
 
     KeyBinding OpenInventoryKey()

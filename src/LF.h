@@ -207,12 +207,15 @@ namespace LF
     void SetClassesEnabled(bool a_on);
     bool SpellsEnabled();      // new: off greys out the Spells page (spells already added stay)
     void SetSpellsEnabled(bool a_on);
-    bool FullInventoryPlayer();  // NG (user): your inventory lists every item (non-playable / outfit items too; default on)
+    bool FullInventoryPlayer();  // NG (user): your inventory lists every item (non-playable / outfit items too; default off, 185)
     void SetFullInventoryPlayer(bool a_on);
-    bool FullInventoryNPC();     // NG (user): an NPC's side of Open Inventory lists every item (default on)
+    bool FullInventoryNPC();     // NG (user): an NPC's side of Open Inventory lists every item (default off, 185)
     void SetFullInventoryNPC(bool a_on);
     bool KeepClothes();          // NG (150, user): the game's outfit re-dress is skipped for active followers (default on)
     void SetKeepClothes(bool a_on);
+    bool HasShowRaceMenuNPC();   // (192, user): ShowRaceMenu NPC is installed - its inventory options / hotkeys are used, ours are off
+    bool SafeMode();             // (190, user): followers come back without their presets (default off); also set from the main menu
+    void SetSafeMode(bool a_on);
     bool AutoEquip();
     void SetAutoEquip(bool a_on);
     bool IncludeEquipment();   // NG (user): Copy Kit copies the worn armor / weapons too (default on)
@@ -259,7 +262,7 @@ namespace LF
     void       SetOpenInventoryKey(KeyBinding a_key);
     KeyBinding NearbyWindowKey();   // NG (user): Nearby Actors Window hotkey - Nearby Actors in a window of its own
     void       SetNearbyWindowKey(KeyBinding a_key);
-    KeyBinding EquipKey();          // NG 1.5.5 (user): Equip / Unequip Key - held while clicking in an NPC's trade window (Ctrl default)
+    KeyBinding EquipKey();          // NG 1.5.5 (user): Inventory Equip Toggle - held while clicking in an NPC's trade window (Ctrl default)
     void       SetEquipKey(KeyBinding a_key);
     void       LoadEarlySettings();  // kPostLoad: the hotkey + table widths from the settings file (no game needed)
 
@@ -293,6 +296,8 @@ namespace LF
     RE::FormID InventoryOpenFor();                 // the actor whose inventory Open Inventory has open now (0 = none)
     void InstallInventoryHook();                   // kDataLoaded: Open Inventory shows every item (ContainerMenu filter hook, 1.6.1170 / 1.7.104)
     void InstallOutfitHook();                      // kDataLoaded: Keep Clothes (NPC outfit update hook, 1.5.97 / 1.6.1170 / 1.7.104)
+    void InstallNffSeqFix();                       // (193) kPostLoad: NFF's talk options on a new game (its SEQ file's wrong plugin number)
+    void LogNffSeqFix();                           // (193) kDataLoaded: what it did
     void TeleportTo(int a_slot);
     void Dismiss(int a_slot);                      // reset + back to storage
     void CopyKit(int a_slot);                      // player's worn gear -> follower

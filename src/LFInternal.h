@@ -137,6 +137,8 @@ namespace LF::detail
     extern bool g_spellsEnabled;
     extern std::atomic<bool> g_fullInvPlayer;
     extern std::atomic<bool> g_fullInvNpc;
+    extern std::atomic<bool>       g_safeMode;
+    extern std::set<int>           g_safeFull;
     extern std::atomic<bool>       g_keepClothes;
     extern std::shared_mutex       g_keepMutex;
     extern std::vector<RE::FormID> g_keepRefs;
@@ -300,13 +302,32 @@ namespace LF::detail
     void ApplyPresetHair(int a_slot, bool a_shown);
     void ApplyBase(int a_slot, bool a_ref = true);
     void CheckRelationship(RE::Actor* a_actor);
-    Papyrus::Done PresetLoaded(Papyrus::Done a_done, std::string a_name, std::string a_preset, const char* a_fn);
+    Papyrus::Done PresetLoaded(Papyrus::Done a_done, std::string a_name, std::string a_preset, const char* a_fn, std::shared_ptr<std::atomic<bool>> a_ok);
+    // ShowRaceMenu NPC (Full Global) keeps a follower's RaceMenu edit in its own file: which look and race to put on instead of
+    // the slot's preset / race. The slot and the save keep the original ones, so without that mod the follower is as before.
+    struct EditedLook
+    {
+        bool        mine = false;  // it takes care of this follower's race: the slot keeps its own
+        std::string look;          // for RaceMenu's loaders instead of the preset ("" = the preset)
+        std::string erin;          // Erin preset file, relative to Data\\SKSE\\Plugins ("" = the slot's)
+        RE::FormID  race = 0;      // 0 = the slot's race
+    };
+    // a_apply: the look goes on now (it takes the old race's bone keys off first). May set the slot's race back to the
+    // original one (saves from before the edits had their own file). Main thread.
+    EditedLook AskEditedLook(int a_slot, bool a_apply);
+
     void SetRealFaceTint(RE::Actor* a_actor, const std::string& a_preset, const std::string& a_name, Papyrus::Done a_done);
     extern void*                   g_erin;
     constexpr std::uint32_t kErinRequest = 'MUER';
     constexpr std::uint32_t kErinMinVersion = 6;
+    bool ErinNeedsCleanList();
     bool ErinPresetBlocked();
+    bool CleanHeadPartList(RE::Actor* a_actor, std::string_view a_when);
+    void WatchHeadParts();
+    bool TimeFrozen();
+    void ErinWhenRunning(std::string_view a_what, std::function<void()> a_fn);
     void ApplyErinPreset(int a_slot);
+    void LoadErinPreset(int a_slot);
     bool RaceMenuOpen();
     void RefreshAppearance(int a_slot, bool a_full, bool a_playerFace = false, bool a_body = false, std::function<void()> a_then = {});
     // The scripts' refreshAppearance(fullRefresh): race, then the RaceMenu preset (full = menu flags,
@@ -368,6 +389,7 @@ namespace LF::detail
     };
     extern std::unordered_map<RE::FormID, HeadData> g_headData;
     void KeepHeadData();
+    void KeepFollowerVoices();
     void OwnDefaults(const RE::TESNPC* a_npc, Slot& a_slot);
     bool RestoreHeadData(RE::TESNPC* a_npc);
     void RestoreRealHead(RE::TESNPC* a_npc, RE::FormID a_skin, const std::string& a_name);
@@ -375,6 +397,7 @@ namespace LF::detail
     void AddRaceMenuCleanup(Papyrus::Chain& a_chain, RE::Actor* a_actor);
     void ClearRaceChangeFace(RE::TESNPC* a_npc, RE::TESRace* a_race, const std::string& a_name);
     void ResetErin(RE::Actor* a_actor, const std::string& a_oldPreset);
+    void TakeErinOff(RE::Actor* a_actor, const std::string& a_oldPreset);
 
     // NG (user video 2026-11-21 15-36-10: Sofia given back, then she teleported back to the player): a real NPC
     // that follows you through its own mod stays recruited there after a give-back, and that mod's catch-up
@@ -411,6 +434,7 @@ namespace LF::detail
     constexpr std::string_view kNffScript = "nwsFollowerControllerScript";
     RE::TESQuest* NffController();
     bool NffHolds(RE::Actor* a_actor);
+    void HideNffImport(int a_slot);
     extern std::chrono::steady_clock::time_point g_nffNextRecruit;
     void NffWatch(RE::ActorHandle a_handle, int a_checks, int a_try);
     void NffRecruit(RE::Actor* a_actor, int a_try = 0);
@@ -753,6 +777,9 @@ namespace LF
     void SetFullInventoryNPC(bool a_on);
     bool KeepClothes();
     void SetKeepClothes(bool a_on);
+    bool HasShowRaceMenuNPC();
+    bool SafeMode();
+    void SetSafeMode(bool a_on);
     float ScanRadius();
     void SetScanRadius(float a_meters);
     void ResetSettings();
@@ -864,7 +891,7 @@ namespace LF::detail
     bool InventoryItemTestHook(RE::InventoryEntryData* a_entry);
 
     // NG 1.5.5 (user, from ShowRaceMenu NPC 0.5.7; idea from Follower Equip Control, GPLv3 - no code copied):
-    // Equip / Unequip Key + click (or Take / Give) in a living NPC's trade window: the NPC's side = the NPC puts the
+    // Inventory Equip Toggle + click (or Take / Give) in a living NPC's trade window: the NPC's side = the NPC puts the
     // weapon / armor / ammo / torch on or takes it off (no transfer); your side = given, then put on. Hooked at the
     // ContainerMenu transfer's (ID 51141) 3 calls: 51132+0xD4, 51133+0xCD, 51153+0xCF. a_mode 0 = yours -> NPC,
     // 1 = NPC -> yours. Just equips - the NPC's AI / outfit may put its own gear back later.
@@ -889,10 +916,10 @@ namespace LF::detail
         if (a_mode == 1) {  // the NPC's side: on / off, no transfer
             if (Holding(actor, obj).second) {
                 eq->UnequipObject(actor, obj, nullptr, 1, nullptr, false, false, true, true);
-                Out(std::format("{} {:08X} took off {} (Equip / Unequip Key)", actor->GetName(), actor->GetFormID(), obj->GetName()));
+                Out(std::format("{} {:08X} took off {} (Inventory Equip Toggle)", actor->GetName(), actor->GetFormID(), obj->GetName()));
             } else {
                 eq->EquipObject(actor, obj, nullptr, 1, nullptr, false, false, true, true);
-                Out(std::format("{} {:08X} put on {} (Equip / Unequip Key)", actor->GetName(), actor->GetFormID(), obj->GetName()));
+                Out(std::format("{} {:08X} put on {} (Inventory Equip Toggle)", actor->GetName(), actor->GetFormID(), obj->GetName()));
             }
             RefreshTradeLists(actor->GetFormID());
             return false;
@@ -900,12 +927,17 @@ namespace LF::detail
         const bool given = g_transfer[I](a_menu, a_item, a_count, a_mode);  // your side: give it, then put it on
         if (Holding(actor, obj).first > 0) {
             eq->EquipObject(actor, obj, nullptr, 1, nullptr, false, false, true, true);
-            Out(std::format("{} {:08X} got and put on {} (Equip / Unequip Key)", actor->GetName(), actor->GetFormID(), obj->GetName()));
+            Out(std::format("{} {:08X} got and put on {} (Inventory Equip Toggle)", actor->GetName(), actor->GetFormID(), obj->GetName()));
             RefreshTradeLists(actor->GetFormID());
         }
         return given;
     }
     bool IsCallTo(std::uintptr_t a_at, std::uintptr_t a_target);
+
+    // (193) The game's "raw form ID of a plugin -> form ID in this load order" (AE 14667, SE 14509), as its SEQ reader calls it.
+    using SeqFormFn = void (*)(std::uint32_t*, RE::TESFile*);
+    extern SeqFormFn g_seqForm;
+    void SeqFormHook(std::uint32_t* a_id, RE::TESFile* a_file);
 
     // NG (150, user: a follower stored naked came back dressed; logs 2026-11-28 01:11-01:52 with equip stacks; RE in
     // Docs/nff-structure.md): when an NPC's outfit is set up again (3D load, cell attach, MoveTo - id 24725 calls at
@@ -920,6 +952,8 @@ namespace LF::detail
 namespace LF
 {
     void InstallOutfitHook();
+    void InstallNffSeqFix();
+    void LogNffSeqFix();
     void InstallInventoryHook();
     void SummonSelected();
     void Store(int a_slot);

@@ -189,6 +189,33 @@ namespace LF::detail
     // away - reverted (user, 2026-11-20): the doubled recruit line is accepted.
     std::unordered_set<RE::FormID> g_dialogueVoices;  // main thread: voices already handled this load
 
+    std::unordered_set<RE::FormID> g_ownFollowerVoices;  // (186) VoicesFollowerAll as the plugins define it (KeepFollowerVoices)
+
+    // (186) kDataLoaded, before a save or script can add to it (the game's AddForm uses the same array as the plugins'
+    // members, so later they can't be told apart): the voices VoicesFollowerAll has from the plugins.
+    void KeepFollowerVoices()
+    {
+        g_ownFollowerVoices.clear();
+        if (auto all = Lookup<RE::BGSListForm>(0x0C78E7)) {
+            for (auto f : all->forms) {
+                if (f) {
+                    g_ownFollowerVoices.insert(f->GetFormID());
+                }
+            }
+        }
+    }
+
+    // (186) A dialogue mod has follower lines for a_voice: it is in RDO's aaa_RDOVoicesFollowerAll or NFF's nwsFFvoicesFollower.
+    bool DialogueModHandles(RE::BGSVoiceType* a_voice)
+    {
+        auto       dh = RE::TESDataHandler::GetSingleton();
+        const auto in = [&](RE::FormID a_id, std::string_view a_file) {
+            auto list = dh ? dh->LookupForm<RE::BGSListForm>(a_id, a_file) : nullptr;
+            return list && list->HasForm(a_voice);
+        };
+        return in(0x11767C, "Relationship Dialogue Overhaul.esp") || in(0x28E719, kNffFile);
+    }
+
     void GiveFollowerDialogue(RE::BGSVoiceType* a_voice, bool a_female)
     {
         if (!a_voice || g_dialogueVoices.contains(a_voice->GetFormID())) {
@@ -201,14 +228,17 @@ namespace LF::detail
         if (!all || !tmpl || !dh) {
             return;
         }
-        // (176, reverted 177) a voice already in VoicesFollowerAll - put there by a plugin OR at runtime by a dialogue mod
-        // (RDO adds FemaleNord from its own lists) - has follower dialogue: nothing is added. 176 ignored runtime additions
-        // and put FemaleNord into 26 EvenToned-only lists on the user's 1.6.1170 setup (FemaleEvenTonedList,
-        // VoicesFollowerNeutral, VoicesPlayer, RDO's originals...): EvenToned lines without FemaleNord audio and a talk
-        // menu that closed again (user video 2026-12-17 22-40-39).
+        // A voice in VoicesFollowerAll has follower dialogue: nothing is added - when a plugin put it there, or a dialogue
+        // mod handles it (177: FemaleNord with RDO + NFF; adding it to the EvenToned-only lists broke its lines).
+        // (186, user video 2026-12-21, 1.5.97 without either: FemaleNord speaks but no talk menu) else it only got into that
+        // one list at runtime (Unofficial Patch, USKPRetroactive133), while the follower topics ask for
+        // VoicesFollowerNeutral / Rough / Orc: it still needs the other lists.
         if (all->HasForm(a_voice)) {
-            Out(std::format("Voice {:08X}: already in VoicesFollowerAll (has follower dialogue) - no voice lists changed", a_voice->GetFormID()));
-            return;
+            if (g_ownFollowerVoices.contains(a_voice->GetFormID()) || DialogueModHandles(a_voice)) {
+                Out(std::format("Voice {:08X}: has follower dialogue already - no voice lists changed", a_voice->GetFormID()));
+                return;
+            }
+            Out(std::format("Voice {:08X}: in VoicesFollowerAll only since the game started - the other lists are added", a_voice->GetFormID()));
         }
         int n = 0;
         for (auto list : dh->GetFormArray<RE::BGSListForm>()) {
@@ -277,6 +307,9 @@ namespace LF::detail
             }
             preset = s.preset;
         }
+        if (const auto edited = AskEditedLook(a_slot, false); !edited.look.empty()) {
+            preset = edited.look;
+        }
         const auto color = Files::PresetHairColor(preset + ".jslot");
         if (!color) {
             return;
@@ -297,6 +330,63 @@ namespace LF::detail
         if (a_shown && actor->Is3DLoaded()) {
             actor->UpdateHairColor();
         }
+    }
+
+    // The message to ShowRaceMenu NPC; same layout in its RealMenu.cpp.
+    struct EditedLookQuery
+    {
+        std::uint32_t version = 1;
+        RE::FormID    ref = 0;
+        const char*   preset = nullptr;
+        const char*   erinPreset = nullptr;
+        RE::FormID    slotRace = 0;
+        bool          apply = false;
+        bool          mine = false;      // answers from here on
+        RE::FormID    race = 0;
+        RE::FormID    originalRace = 0;  // not 0: the slot holds the edited race, this is the one from before
+        char          look[260]{};
+        char          erin[260]{};
+    };
+
+    EditedLook AskEditedLook(int a_slot, bool a_apply)
+    {
+        EditedLook  out;
+        std::string preset, erin, name;
+        EditedLookQuery query;
+        if (!HasShowRaceMenuNPC()) {
+            return out;  // nobody to ask (SKSE would log a warning each time)
+        }
+        {
+            std::lock_guard lock(g_lock);
+            const auto&     s = g_slots[a_slot];
+            if (!s.Active() || s.ref == 0) {
+                return out;
+            }
+            preset = s.preset;
+            erin = s.erinPreset;
+            name = s.name;
+            query.ref = s.ref;
+            query.slotRace = s.race;
+        }
+        query.preset = preset.c_str();
+        query.erinPreset = erin.c_str();
+        query.apply = a_apply;
+        constexpr std::uint32_t kLook = 'LFLK';
+        SKSE::GetMessagingInterface()->Dispatch(kLook, &query, sizeof(query), "ShowRaceMenu NPC");
+        query.look[sizeof(query.look) - 1] = query.erin[sizeof(query.erin) - 1] = 0;
+        out.mine = query.mine;
+        out.look = query.look;
+        out.erin = query.erin;
+        out.race = Lookup<RE::TESRace>(query.race) ? query.race : 0;
+        if (query.originalRace && Lookup<RE::TESRace>(query.originalRace)) {
+            std::lock_guard lock(g_lock);
+            if (auto& s = g_slots[a_slot]; s.race == query.slotRace) {
+                s.race = query.originalRace;
+                logger::info("{} - the slot's race is the original one again: {:08X} -> {:08X} (ShowRaceMenu NPC keeps the edited one)", name,
+                    query.slotRace, query.originalRace);
+            }
+        }
+        return out;
     }
 
     // Name, voice, combat style, class on the base NPC (the scripts' checkmyPresetName / checkMyVoice /
@@ -360,10 +450,11 @@ namespace LF::detail
 
     // 1.5.5 (user): RaceMenu's preset loaders (CharGen.LoadCharacterEx / LoadExternalCharacterEx /
     // LoadCharacterPresetEx) return false when the .jslot could not be read (missing / broken). Wraps a chain
-    // step's Done: a warning then (Plugin Status), and the chain goes on as before.
-    Papyrus::Done PresetLoaded(Papyrus::Done a_done, std::string a_name, std::string a_preset, const char* a_fn)
+    // step's Done: a warning then (Plugin Status), and the chain goes on as before. a_ok: set to whether it loaded.
+    Papyrus::Done PresetLoaded(Papyrus::Done a_done, std::string a_name, std::string a_preset, const char* a_fn, std::shared_ptr<std::atomic<bool>> a_ok)
     {
-        return [d = std::move(a_done), name = std::move(a_name), preset = std::move(a_preset), a_fn](const Papyrus::Variable& a_v) {
+        return [d = std::move(a_done), name = std::move(a_name), preset = std::move(a_preset), a_fn, ok = std::move(a_ok)](const Papyrus::Variable& a_v) {
+            *ok = !a_v.IsBool() || a_v.GetBool();
             if (a_v.IsBool() && !a_v.GetBool()) {
                 logger::warn("{}: preset {} didn't load - the file is missing or damaged (RaceMenu {})", name, preset, a_fn);
             }
@@ -420,18 +511,170 @@ namespace LF::detail
     // relative to Data/SKSE/Plugins (".ini" added if missing). The Erin race keeps it in its own co-save.
     void*                   g_erin = nullptr;
 
+    // (187, 191) Skyrim 1.7.104: Erin Presets work there with the head part list kept clean (CleanHeadPartList). Tested by
+    // the user as a test build first, on for everyone since 1.5.8. The only 1.7 version it was tested on.
+    bool ErinNeedsCleanList()
+    {
+        static const bool on = REL::Module::get().version() == REL::Version(1, 7, 104, 0);
+        return on;
+    }
+
+    // (187) Erin's crash on 1.7.104: it walks the head part list the game keeps for a race-changed NPC
+    // (24791 list / 24792 count) without a null check, and that list had empty entries there (both crash logs: 30 long,
+    // empty at 8 / 24). The game never puts one in, so something empties them later. Drops them and hands the rest back
+    // through the game's own setter (24793: copies the array; the same code on 1.6.1170 and 1.7.104). Logs the entries
+    // (first 60 times). True when something was removed. Main thread.
+    bool CleanHeadPartList(RE::Actor* a_actor, std::string_view a_when)
+    {
+        auto npc = a_actor ? a_actor->GetActorBase() : nullptr;
+        if (!ErinNeedsCleanList() || !npc || !npc->HasOverlays()) {
+            return false;
+        }
+        const auto count = npc->GetNumBaseOverlays();
+        auto       parts = npc->GetBaseOverlays();
+        if (!parts || count == 0 || count > 256) {
+            return false;
+        }
+        std::vector<RE::BGSHeadPart*> kept;
+        std::string                   empty;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            if (parts[i]) {
+                kept.push_back(parts[i]);
+            } else {
+                empty += std::format("{}{} (after {})", empty.empty() ? "" : ", ", i,
+                    i && parts[i - 1] ? parts[i - 1]->formEditorID.c_str() : "-");
+            }
+        }
+        if (empty.empty()) {
+            return false;
+        }
+        static int logged = 0;
+        if (logged < 60) {
+            ++logged;
+            logger::info("Erin 1.7.104: {} - {}: {} of {} head part entries were empty: {}{}", DisplayName(a_actor), a_when, count - kept.size(), count, empty,
+                kept.empty() ? " - all of them, left alone" : " - removed");
+        }
+        if (kept.empty()) {
+            return false;
+        }
+        using Set = void(RE::TESNPC*, RE::BGSHeadPart**, std::uint32_t);
+        static REL::Relocation<Set> set{ REL::ID(24793) };
+        set(npc, kept.data(), static_cast<std::uint32_t>(kept.size()));
+        return true;
+    }
+
+    // (187, 1.7.104 only) Checks the list of every loaded Erin-race follower about 100 times a second, until the game is
+    // left (After drops its jobs then). (189) Also logs when the race-change mark (originalRace) comes or goes. Called again at each load / pass: runs once per load. Main thread.
+    void WatchHeadParts()
+    {
+        static unsigned running = ~0u;
+        if (!ErinNeedsCleanList() || running == g_generation.load()) {
+            return;
+        }
+        running = g_generation.load();
+        struct Loop
+        {
+            static void Step()
+            {
+                for (int i = 0; i < static_cast<int>(g_slots.size()); ++i) {
+                    {
+                        std::lock_guard lock(g_lock);
+                        if (!g_slots[i].Active()) {
+                            continue;
+                        }
+                    }
+                    auto actor = ActorOf(i);
+                    auto race = actor && actor->Is3DLoaded() ? actor->GetRace() : nullptr;
+                    auto file = race ? race->GetFile(0) : nullptr;
+                    if (file && _stricmp(file->fileName, "ErinRace.esm") == 0) {
+                        CleanHeadPartList(actor, "watch");
+                        static std::map<int, RE::FormID> marks;  // slot -> mark seen last
+                        auto                             npc = actor->GetActorBase();
+                        const RE::FormID                 mark = npc && npc->originalRace ? npc->originalRace->GetFormID() : 0;
+                        if (auto [it, added] = marks.try_emplace(i, 0); it->second != mark) {
+                            logger::info("Erin 1.7.104: {} - race-change mark {:08X} -> {:08X}", DisplayName(actor), it->second, mark);
+                            it->second = mark;
+                        }
+                    }
+                }
+                After(0.01f, Step);
+            }
+        };
+        logger::info("Erin 1.7.104: watching the followers' head part lists");
+        Loop::Step();
+    }
+
     // (173, user 2026-12-17: "block the Erin drop-down for that Skyrim and RaceMenu until there is a fix") Erin Presets
-    // are off on Skyrim 1.7+ and with RaceMenu 0.5: there an Erin preset on an NPC crashes inside MuErinRace.dll (null
+    // are off on Skyrim 1.7+ and with RaceMenu 0.5, except on 1.7.104 (191, ErinNeedsCleanList): there an Erin preset on an NPC crashes inside MuErinRace.dll (null
     // entry in the NPC's base-overlay head parts, crash-2026-12-16-17-06-12 / 2026-12-17-06-05-45; the same preset on
     // the same follower works on 1.6.1170 + RaceMenu 0.4.20). The follower keeps its Erin Preset setting.
     bool ErinPresetBlocked()
     {
-        return REL::Module::get().version() >= REL::Version(1, 7, 0, 0) || Status::RaceMenuBeta();
+        return !ErinNeedsCleanList() && (REL::Module::get().version() >= REL::Version(1, 7, 0, 0) || Status::RaceMenuBeta());
+    }
+
+    // (188) Time stands still: a menu that pauses the game, or its freezeTime switch (SKSE Menu Framework's
+    // FreezeTimeOnMenu, on by default = our own window is open). Erin checks the same two.
+    bool TimeFrozen()
+    {
+        auto ui = RE::UI::GetSingleton();
+        auto main = RE::Main::GetSingleton();
+        return (ui && ui->GameIsPaused()) || (main && main->GetRuntimeData().freezeTime);
+    }
+
+    // (188, user: the game hung on Remove, 1.7.104; stacks read from the frozen game) Erin's re-verify ([5]) waits on the
+    // main thread for the actor's animation threads to end. One in the middle of a blink (MuErinRace.dll+22B910) only
+    // counts its time while the game isn't paused, so with our window open both waited for each other for good.
+    // Runs a_fn (calls into Erin) now, or once time runs again: two checks in a row 0.1 s apart, as Erin updates its own
+    // pause flag a frame later. What waits runs in the order it came (a reset before the next preset); a load drops it.
+    // Main thread.
+    void ErinWhenRunning(std::string_view a_what, std::function<void()> a_fn)
+    {
+        static std::vector<std::function<void()>> waiting;
+        static unsigned                           gen = ~0u;
+        if (gen != g_generation.load()) {
+            gen = g_generation.load();
+            waiting.clear();
+        }
+        if (waiting.empty() && !TimeFrozen()) {
+            a_fn();
+            return;
+        }
+        Out(std::format("{} - waits until the game is no longer paused", a_what));
+        waiting.push_back(std::move(a_fn));
+        if (waiting.size() > 1) {
+            return;  // already being checked
+        }
+        struct Loop
+        {
+            static void Step(int a_running)
+            {
+                a_running = TimeFrozen() ? 0 : a_running + 1;
+                if (a_running < 2) {
+                    After(0.1f, [a_running]() { Loop::Step(a_running); });
+                    return;
+                }
+                auto jobs = std::exchange(waiting, {});
+                for (auto& job : jobs) {
+                    job();
+                }
+            }
+        };
+        After(0.1f, []() { Loop::Step(0); });
+    }
+
+    // (188) The slot's Erin Preset, once the game isn't paused (LoadErinPreset). Main thread.
+    void ApplyErinPreset(int a_slot)
+    {
+        if (g_erin) {
+            auto actor = ActorOf(a_slot);
+            ErinWhenRunning(std::format("{} - Erin check", actor ? DisplayName(actor) : std::format("Follower {}", a_slot + 1)), [a_slot]() { LoadErinPreset(a_slot); });
+        }
     }
 
     // The slot's Erin Preset on its actor (every pass, after the RaceMenu preset); with none (or Erin Presets off, 173),
     // an Erin-race actor is only checked again by Erin. Main thread, 3D loaded only.
-    void ApplyErinPreset(int a_slot)
+    void LoadErinPreset(int a_slot)
     {
         std::string file, name;
         {
@@ -458,7 +701,20 @@ namespace LF::detail
             }
             return;
         }
-        const auto path = "ErinRace\\Preset\\" + file;
+        const auto edited = AskEditedLook(a_slot, false);
+        // Edited onto another race (ShowRaceMenu NPC): Erin's tints and parts don't belong on it. The slot keeps the preset for
+        // the original look.
+        if (edited.mine && !edited.look.empty()) {
+            auto race = actor->GetRace();
+            auto src = race ? race->GetFile(0) : nullptr;
+            const char* id = race ? race->GetFormEditorID() : nullptr;
+            if (!(src && _stricmp(std::string(src->GetFilename()).c_str(), "ErinRace.esm") == 0) && !(id && _strnicmp(id, "ErinRace", 8) == 0)) {
+                reinterpret_cast<void (*)(void*, RE::Actor*)>(vtbl[5])(g_erin, actor);
+                Out(std::format("{} - Erin preset {} not used: its look was edited onto {}", name, file, id ? id : "another race"));
+                return;
+            }
+        }
+        const auto path = edited.erin.empty() ? "ErinRace\\Preset\\" + file : edited.erin;
         // NG fix (user: Ciel lost her skin once Mu Dynamic NPC Replacer was off; ErinRace.log "Ciel is not erin"):
         // Erin's isErinActor keeps its answer per actor (ActorManager map, REA) - it was asked while the NPC
         // still had its own race (Sofia = not Erin), so the Erin skin never went on her body. [5] = re-verify
@@ -472,8 +728,16 @@ namespace LF::detail
             logger::warn("{}: Erin preset {} is missing, so it wasn't loaded (Data\\SKSE\\Plugins\\{})", name, file, path);
             return;
         }
+        if (ErinNeedsCleanList()) {  // (187) nothing empty in the list when Erin reads it; the log line survives a crash
+            WatchHeadParts();
+            auto n = actor->GetActorBase();
+            const bool own = n && n->HasOverlays();
+            logger::info("Erin 1.7.104: {} - loading Erin preset {} (race-change list: {}, {} entries)", name, file, own ? "yes" : "no", own ? n->GetNumBaseOverlays() : 0);
+            CleanHeadPartList(actor, "before the Erin preset");
+        }
         reinterpret_cast<void (*)(void*, RE::Actor*)>(vtbl[5])(g_erin, actor);
         reinterpret_cast<void (*)(void*, RE::Actor*, const char*)>(vtbl[3])(g_erin, actor, path.c_str());
+        CleanHeadPartList(actor, "right after the Erin preset");
         Out(std::format("{} - Erin preset {} sent to the Erin race (its result: ErinRace.log \"Extra preset ... Loaded\")", name, file));
     }
 
@@ -484,6 +748,50 @@ namespace LF::detail
     {
         auto ui = RE::UI::GetSingleton();
         return ui && ui->IsMenuOpen(RE::RaceSexMenu::MENU_NAME);
+    }
+
+    // No head after a save load (user 2026-12-21, 1.7.104, seen live in the game's memory): the save keeps an NPC's
+    // originalRace (race changed: Nord -> Erin) but not the game's head part list for it. While originalRace is set the head
+    // build only uses that list, so an empty one gives a face node with nothing on it. originalRace emptied = its own head
+    // parts are used (RaceMenu's ApplyPreset does the same).
+    // (189, user 2026-12-22, 1.7.104, seen live: after a load her lashes / eyes / brows were the race's standard ones) the
+    // list can also be filled - with the race's standard parts, while the preset's parts sit unused in headParts. So once
+    // the preset is on (a_presetOn) the mark comes off with a filled list too. The list itself stays: with no mark nobody
+    // reads it, and Erin's threads may be reading it right now.
+    // True: its head has to be built again. Main thread.
+    bool RepairEmptyHead(RE::Actor* a_actor, const std::string& a_name, std::string_view a_when, bool a_presetOn)
+    {
+        auto npc = a_actor ? a_actor->GetActorBase() : nullptr;
+        if (!npc || !npc->race) {
+            return false;
+        }
+        const bool marked = npc->originalRace && npc->originalRace != npc->race;
+        const auto listed = marked ? npc->GetNumBaseOverlays() : 0;
+        bool       standard = false;  // the shown head is made of the race's standard parts
+        if (marked && listed > 0 && a_presetOn && npc->numHeadParts > 0) {
+            Out(std::format("{} - {}: race-change mark {:08X} -> {:08X} taken off - its own {} head parts are used, not the race's {} standard ones", a_name, a_when,
+                npc->originalRace->GetFormID(), npc->race->GetFormID(), static_cast<int>(npc->numHeadParts), listed));
+            npc->originalRace = nullptr;
+            standard = true;
+        } else if (marked && listed == 0) {
+            Out(std::format("{} - {}: race-change mark {:08X} -> {:08X} without head parts taken off - its own {} head parts are used", a_name, a_when,
+                npc->originalRace->GetFormID(), npc->race->GetFormID(), static_cast<int>(npc->numHeadParts)));
+            npc->originalRace = nullptr;
+        }
+        auto face = a_actor->Is3DLoaded() && !a_actor->IsDisabled() && npc->numHeadParts > 0 ? a_actor->GetFaceNodeSkinned() : nullptr;
+        if (!face) {
+            return false;
+        }
+        if (standard) {
+            return true;
+        }
+        for (auto& child : face->GetChildren()) {
+            if (child) {
+                return false;
+            }
+        }
+        Out(std::format("{} - {}: nothing on its face node (no head) - head built again", a_name, a_when));
+        return true;
     }
 
     void RefreshAppearance(int a_slot, bool a_full, bool a_playerFace, bool a_body, std::function<void()> a_then)
@@ -517,6 +825,18 @@ namespace LF::detail
         if (MuManaged(actor)) {
             Out(std::format("{} - look left to Mu Dynamic NPC Replacer (its keyword is on the NPC)", s.name));
             g_resetLook[a_slot] = 0;
+            if (a_then) {
+                a_then();
+            }
+            return;
+        }
+        // (190, user: Safe Mode) the follower is there and keeps its settings, but no race / preset / Erin preset goes on
+        if (g_safeMode.load()) {
+            Out(std::format("{} - Safe Mode is on: no preset pass", s.name));
+            if (a_full) {
+                g_safeFull.insert(a_slot);  // the full one is made up for when Safe Mode goes off (SetSafeMode)
+            }
+            Redress(a_slot, 0);
             if (a_then) {
                 a_then();
             }
@@ -583,6 +903,17 @@ namespace LF::detail
                 chain->Then([npc](Papyrus::Done d) { return Papyrus::CallStatic("CharGen", "ClearPreset", d, npc); });
             }
         }
+        // its look edited in RaceMenu (s is this pass's own copy: the slot keeps the original preset and race)
+        if (const auto edited = AskEditedLook(a_slot, true); edited.mine) {
+            if (edited.race) {
+                s.race = edited.race;
+            }
+            if (!edited.look.empty()) {
+                Out(std::format("{} - ShowRaceMenu NPC's edited look is used: {} instead of {}, race {:08X}", s.name, edited.look, s.preset, s.race));
+                s.preset = edited.look;
+                s.headMesh.clear();  // the original's exported head
+            }
+        }
         auto race = Lookup<RE::TESRace>(s.race);
         if (!race) {
             race = actor->GetRace();
@@ -641,6 +972,7 @@ namespace LF::detail
                 return WaitStep(left)(d);
             });
         }
+        auto              loaded = std::make_shared<std::atomic<bool>>(false);  // the preset went on (PresetLoaded)
         const std::string what = a_full ? (head ? "Headmesh Full" : "Full") : (head ? "HeadMesh Lite" : "Lite");
         chain->ThenDo([what, name = s.name, p = s.preset, actor]() {
             Out(std::format("{} - applying preset - {} - {}", name, what, p));
@@ -659,6 +991,14 @@ namespace LF::detail
                 return true;
             });
         }
+        // its head parts are used by the head the preset load builds
+        chain->Then([actor, name = s.name](Papyrus::Done d) {
+            OnMain([actor, name, d]() {
+                RepairEmptyHead(actor, name, "before the preset load", false);
+                d(Papyrus::Variable{});
+            });
+            return true;
+        });
         if (a_full) {
             // NG fix (user: "sometimes the belly protrudes"): preset body morphs are saved under the key of
             // whoever made them (Penny.jslot: "OBody"); morphs already on the actor that the preset does not
@@ -671,21 +1011,21 @@ namespace LF::detail
             }
             if (head) {
                 chain->Then([=, name = s.name, p = s.preset](Papyrus::Done d) {
-                    return Papyrus::CallStatic("CharGen", "LoadCharacterPresetEx", PresetLoaded(d, name, p, "LoadCharacterPresetEx"), actor, presetFromPresets, hair, fullMode);
+                    return Papyrus::CallStatic("CharGen", "LoadCharacterPresetEx", PresetLoaded(d, name, p, "LoadCharacterPresetEx", loaded), actor, presetFromPresets, hair, fullMode);
                 });
             } else {
                 chain->Then([=, name = s.name, p = s.preset](Papyrus::Done d) {
-                    return Papyrus::CallStatic("CharGen", "LoadCharacterEx", PresetLoaded(d, name, p, "LoadCharacterEx"), actor, race, preset, fullMode);
+                    return Papyrus::CallStatic("CharGen", "LoadCharacterEx", PresetLoaded(d, name, p, "LoadCharacterEx", loaded), actor, race, preset, fullMode);
                 });
             }
         } else {
             if (head) {
                 chain->Then([=, name = s.name, p = s.preset](Papyrus::Done d) {
-                    return Papyrus::CallStatic("CharGen", "LoadExternalCharacterEx", PresetLoaded(d, name, p, "LoadExternalCharacterEx"), actor, race, preset, liteMode);
+                    return Papyrus::CallStatic("CharGen", "LoadExternalCharacterEx", PresetLoaded(d, name, p, "LoadExternalCharacterEx", loaded), actor, race, preset, liteMode);
                 });
             } else {
                 chain->Then([=, name = s.name, p = s.preset](Papyrus::Done d) {
-                    return Papyrus::CallStatic("CharGen", "LoadCharacterEx", PresetLoaded(d, name, p, "LoadCharacterEx"), actor, race, preset, liteMode);
+                    return Papyrus::CallStatic("CharGen", "LoadCharacterEx", PresetLoaded(d, name, p, "LoadCharacterEx", loaded), actor, race, preset, liteMode);
                 });
             }
         }
@@ -814,6 +1154,17 @@ namespace LF::detail
                 }, static_cast<RE::TESObjectREFR*>(actor), false, npc->IsFemale(), RE::BSFixedString("NPC Head [Head]"), RE::BSFixedString("RSMPlugin"));
             });
         }
+        // still no head: built once more, before Erin is asked to check it (Erin looks at the shown head)
+        auto noHead = std::make_shared<bool>(false);
+        chain->Then([actor, noHead, loaded, name = s.name](Papyrus::Done d) {
+            OnMain([actor, noHead, loaded, name, d]() {
+                *noHead = RepairEmptyHead(actor, name, "after the preset load", *loaded);
+                d(Papyrus::Variable{});
+            });
+            return true;
+        });
+        chain->Then([actor, noHead](Papyrus::Done d) { return *noHead && Papyrus::CallMethod(actor, "Actor", "QueueNiNodeUpdate", d); });
+        chain->Then([noHead](Papyrus::Done d) { return *noHead && WaitStep(kSettle)(d); });
         // SetRace / the preset can drop the display name: set it again at the end
         chain->ThenDo([a_slot]() {
             OnMain([a_slot]() {
@@ -829,8 +1180,8 @@ namespace LF::detail
         // NG fix (user: "a lot of re-apply" - log 16:00:28 / 16:00:31: a summoned follower got two Lite reloads, one
         // from its 3D load event and one from the summon's arrival): any pass that ended with the follower's 3D
         // there (full, or lite - which waits for the 3D first) counts as "just applied" for 8 s, not only a full one
-        chain->ThenDo([a_slot]() {
-            OnMain([a_slot]() {
+        chain->ThenDo([a_slot, loaded]() {
+            OnMain([a_slot, loaded]() {
                 RefreshPlayerFace();
                 Redress(a_slot);  // (142) after a real NPC's rebuild (nothing remembered: does nothing)
                 auto a = ActorOf(a_slot);
@@ -843,11 +1194,15 @@ namespace LF::detail
                 if (a) {  // diagnostics (user: clothes come off after a load): worn at the end of the pass and 10 s later
                     Out(std::format("{} - preset pass done: {}", DisplayName(a), GearLog(a)));
                     MorphLog(a, DisplayName(a) + " - preset pass done");  // diagnostics (144b)
-                    After(10.0f, [a_slot]() {
-                        OnMain([a_slot]() {
+                    After(10.0f, [a_slot, loaded]() {
+                        OnMain([a_slot, loaded]() {
                             if (auto b = ActorOf(a_slot)) {
                                 Out(std::format("{} - 10 s after the preset pass: {}", DisplayName(b), GearLog(b)));
                                 MorphLog(b, DisplayName(b) + " - 10 s after the preset pass");
+                                if (RepairEmptyHead(b, DisplayName(b), "10 s after the preset pass", *loaded)) {
+                                    Papyrus::CallMethod(b, "Actor", "QueueNiNodeUpdate", [](const Papyrus::Variable&) {});
+                                    After(kSettle, [a_slot]() { OnMain([a_slot]() { ApplyErinPreset(a_slot); }); });
+                                }
                             }
                         });
                     });
@@ -916,6 +1271,7 @@ namespace LF::detail
         ApplyBase(a_slot);
         if (!IsReal(a_slot)) {
             CheckRelationship(actor);  // a real NPC's relationship is its own mod's business
+            HideNffImport(a_slot);     // (184) followers already out in an older save
         }
         RefreshAppearance(a_slot, a_full, a_playerFace, a_body);
     }
@@ -1240,11 +1596,17 @@ namespace LF::detail
     // positions (4) + tri morph (8): the same head-part slots as the old preset, all neutral (no move / rotation,
     // scale 1), TriMorphType Default (Files::ErinResetPreset). Before [5]: Erin only sets positions on an actor it
     // still counts as Erin (its cached answer, dropped by [5]).
+    // (188) Waits while the game is paused (ErinWhenRunning).
     void ResetErin(RE::Actor* a_actor, const std::string& a_oldPreset)
     {
-        if (!g_erin || !a_actor) {
-            return;
+        if (g_erin && a_actor) {
+            ErinWhenRunning(std::format("{} - Erin preset off", DisplayName(a_actor)), [actor = RE::NiPointer<RE::Actor>(a_actor), a_oldPreset]() { TakeErinOff(actor.get(), a_oldPreset); });
         }
+    }
+
+    // ResetErin's work, time running. Main thread.
+    void TakeErinOff(RE::Actor* a_actor, const std::string& a_oldPreset)
+    {
         auto vtbl = *reinterpret_cast<void***>(g_erin);
         // (173) Erin Presets off: none was loaded on it, so no reset preset either (a preset load is what crashes there)
         if (!ErinPresetBlocked()) {

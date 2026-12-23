@@ -124,6 +124,9 @@ namespace LF::detail
             rejoinScript = std::exchange(s.rejoinScript, {});
             rejoinAlias = std::exchange(s.rejoinAlias, {});
         }
+        if (active) {
+            HideNffImport(slotOf);  // (184) before it is a teammate again: NFF would offer Import
+        }
         const auto  freeSpot = FreeSpot(a_actor, a_target);  // (145j) not on top of another actor
         const float dx = std::get<0>(freeSpot);
         const float dy = std::get<1>(freeSpot);

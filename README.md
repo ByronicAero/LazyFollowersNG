@@ -4,7 +4,7 @@ A rewrite of [Lazy Followers](https://www.nexusmods.com/skyrimspecialedition/mod
 
 It comes with its own updated copy of `LazyFollowers.esp` and uses the same files and folders as the original, so your presets, NPC files and config carry over.
 
-Version 1.5.7. Made and tested on Skyrim **AE 1.6.1170**, and also tested on **SE 1.5.97** and **AE 1.7.104**.
+Version 1.5.9. Made and tested on Skyrim **AE 1.6.1170**, and also tested on **SE 1.5.97** and **AE 1.7.104**.
 
 ## Requirements
 
@@ -20,7 +20,7 @@ Optional:
 
 | Mod | Version | What it adds |
 |---|---|---|
-| Erin Race | 1.4.28 (interface version 6 or newer) | the Erin Preset option (Erin's extra presets). Off on 1.7.104, see Known issues |
+| Erin Race | 1.4.28 (interface version 6 or newer) | the Erin Preset option (Erin's extra presets). New on 1.7.104, see Known issues |
 
 Recommended:
 
@@ -41,23 +41,25 @@ You **don't** need the original Lazy Followers, since this mod brings its own es
   - The list only shows followers you're using, by name and base form ID, and you can search it. Add Follower takes the next free slot.
   - Shows how far away the selected follower is and where she is.
   - Appearance: name, preset, race and voice, all as searchable drop-downs. Races and voices from mods show which plugin they come from, like "Nord UBE [UBE_AllRace.esp]". Female / Male Voice have the original mod's voices, and every other voice is under Other Voice.
-  - Picking a preset also picks the race it was made for. Apply Settings puts the preset on and brings the follower to you, unless she's already next to you. A green "Applied" shows when your choices match what she has, and marks her current pick in every drop-down (search "Applied" to find it).
+  - Picking a preset also picks the race it was made for, marked with a blue "Recommended" in the Race list. Some older presets don't show their race (UBE ones, for example). Save them again to add it. Apply Settings puts the preset on and brings the follower to you, unless she's already next to you. A green "Applied" shows when your choices match what she has, and marks her current pick in every drop-down (search "Applied" to find it).
   - Her sex follows the preset. If the preset doesn't say, the voice decides.
-  - Erin Preset (only with Erin Race installed, and only for Erin-race followers): puts one of Erin's extra presets on her: extra tints, eye colours, skin and face part tweaks.
+  - Erin Preset (only with Erin Race installed, and only for Erin-race followers): puts one of Erin's extra presets on her: extra tints, eye colours, skin and face part tweaks. It goes on or off after you close the menu.
   - Keep in New Game (with Pre Summon): she comes back in a new game once you close RaceMenu.
   - With Nether's Follower Framework (NFF) installed: Summon makes her your follower, but doesn't add her to NFF. To get NFF's menu (outfits, "I need a moment of your time (NFF)" and so on), talk to her and pick "Follow me".
-  - NFF's **"Add to Framework (Import)"** is for followers with their own follower system, like Sofia, that NFF can't recruit the normal way. Lazy Followers followers don't need it, "Follow me" is enough. If you Import an NPC that has her own follower system, NFF and her own mod will both manage her, so only do it if that's what you want.
+  - NFF's **"Add to Framework (Import)"** is for followers with their own follower system, like Sofia, that NFF can't recruit the normal way. It's hidden on normal Lazy Followers followers, because "Follow me" is all they need. If you Import an NPC that has her own follower system, NFF and her own mod will both manage her, so only do it if that's what you want.
+  - NFF 2.8.6b has a bug where its talk options don't show on a **new game** until you save and load. Lazy Followers NG fixes that while the game starts. NFF's own files aren't changed.
   - Also on this page: NPC Preset, the actions (Summon, Teleport, Storage, Remove, Copy Kit with Auto Equip and Include Equipment), Apply to All / Summon All, Combat Style and Class.
   - Storage sends a follower away without losing anything: preset, name, voice, stats, spells and gear all stay. Summon brings her back exactly as she was. A taken-over NPC goes home instead and stays taken over. She's dismissed from whatever she follows you through (NFF, her own mod or the base game), keeps her outfit and clothes, and Summon recruits her there again. If another follower mod still has her, you'll get a message saying which one.
 - **Stats**: stats and skills. Each one has a Reset (back to what it was before you changed it), plus Reset All.
 - **Spells**: a folder per magic school with search, and the list of spells you added (right-click one to remove it).
 - **Combat Styles**: the 10 Lazy Followers combat styles with all their values. The Follower section opens that follower's style.
 - **Settings**
-  - Nearby Actors with Save Actor Preset: save the RaceMenu look and face tint of anyone nearby, no console needed. Whoever you selected in the console, or else whoever you're looking at, is ticked for you.
+  - Nearby Actors with Save Actor Preset: save the RaceMenu look and face tint of anyone nearby, no console needed. The race is saved with it, so picking that preset later also picks the right race (Save Player Preset does the same). Whoever you selected in the console, or else whoever you're looking at, is ticked for you.
   - RaceMenu Mode, behaviour options, Config / NPC files and logging. RaceMenu Mode decides what a preset brings over, and you add the numbers up: 1 overlays, 2 body, 4 bone sizes like head size and height, 8 skin. The default 11 is the original mod's and leaves out bone sizes. Set it to 15 to get everything.
+  - Safe Mode (off by default): followers come back without their presets. Use it when a save or a new game crashes because of a follower's look. You can turn it on at the main menu before loading, and everyone gets their look back when you turn it off.
   - Keep Clothes (on by default): followers keep wearing what you left them in. The game stops putting the best clothes they carry back on when they load in, change area or get summoned (also after Storage). Outfit manager mods that dress followers themselves still work as usual.
   - Presets: one table with all your RaceMenu presets. Search it and tick as many as you like. Right-click to Hide (renames the .jslot, .dds and .nif to .hidden, nothing gets deleted), Unhide or Delete. Hidden ones are greyed out. ShowRaceMenu NPC's working files (`SRMNPC_...`) aren't listed here or in the Preset list, and their files are never touched.
-  - Hotkeys (each with Clear and Reset, one key each):
+  - Hotkeys (each with Clear, one key each):
     - open the pages as tabs in their own window
     - summon the selected follower
     - summon all followers
@@ -70,11 +72,13 @@ Stats, Combat Styles and Settings have a search box at the top.
 
 **Seeing every item**
 
-- Open NPC Inventory (a hotkey) shows everything an NPC carries, including what the game normally hides: non-playable items like skins, body and physics add-ons, mod items, and her outfit pieces. Your side of that trade window shows everything too. Children keep the normal lists. Chests, looting, pickpocketing and trading through dialogue work like in the base game.
-- Your own inventory (Tab / I, or Open NPC Inventory on yourself) always shows every item, non-playable ones too.
-- Settings > Inventory: Full Inventory Player and Full Inventory NPC turn either part off again. If you have ShowRaceMenu NPC, its own Full Inventory boxes are used and these two are greyed out.
+These lists are **off by default**. Turn them on in Settings > Inventory: Full Inventory NPC and Full Inventory Player.
+
+- With Full Inventory NPC on, Open NPC Inventory (a hotkey) shows everything an NPC carries, including what the game normally hides: non-playable items like skins, body and physics add-ons, mod items, and her outfit pieces. Your side of that trade window does the same with Full Inventory Player on. Children keep the normal lists. Chests, looting, pickpocketing and trading through dialogue work like in the base game.
+- With Full Inventory Player on, your own inventory (Tab / I, or Open NPC Inventory on yourself) shows every item, non-playable ones too. That includes things other mods hide on purpose, like body physics objects.
+- If you have ShowRaceMenu NPC, its own Full Inventory boxes and its own Open NPC Inventory and Inventory Equip Toggle hotkeys are used. The ones here are greyed out and do nothing.
 - Settings > Plugin Status: the version, the mods it works with (green means installed) and every warning or error since the game started (the details are in LazyFollowersNG.log). It also warns you if RaceMenu 0.5.0 (beta) is installed.
-- Equip / Unequip Key (Settings > Hotkey, Ctrl by default): hold it and click an item, or Take / Give, in a living NPC's trade window. On her side she puts the weapon, armor, ammo or torch on or takes it off. On your side it's given to her and she puts it on. She may switch back to her own outfit later.
+- Inventory Equip Toggle (Settings > Hotkey, Ctrl by default): hold it and click an item, or Take / Give, in a living NPC's trade window. On her side she puts the weapon, armor, ammo or torch on or takes it off. On your side it's given to her and she puts it on. She may switch back to her own outfit later.
 - If you take a follower's outfit pieces, the game puts her outfit back on her.
 
 **Modded follower voices**
@@ -88,7 +92,7 @@ Stats, Combat Styles and Settings have a search box at the top.
 **Known issues**
 
 - Skyrim 1.7.104 with RaceMenu 0.5.0 (beta): RaceMenu doesn't put paints or overlays on anyone, and doesn't save a face tint .dds with a preset. Lazy Followers NG saves the tint itself when you use Save Player Preset, so faces get the right colours. Paints stay missing until RaceMenu gets fixed.
-- Skyrim 1.7.104: Erin Race crashes when an Erin preset goes on an NPC. That happens inside Erin Race (the same preset works fine on 1.6.1170), so the Erin Preset option is off on Skyrim 1.7 and with RaceMenu 0.5. Your followers keep the Erin preset you picked, for when it's fixed.
+- Skyrim 1.7.104: Erin presets on followers are new there. Erin Race used to crash when one went on an NPC, and Lazy Followers NG now works around that. RaceMenu for 1.7.104 is still a beta, so if a save keeps crashing, turn on Safe Mode (Settings > Behaviour, also at the main menu), load it and take the Erin preset off. On other 1.7 versions, and with RaceMenu 0.5 on any other Skyrim, the Erin Preset option is still off.
 
 **What's different from the original mod**
 

@@ -247,6 +247,7 @@ namespace LF::detail
             j["FullInventoryPlayer"] = g_fullInvPlayer.load();
             j["FullInventoryNPC"] = g_fullInvNpc.load();
             j["KeepClothes"] = g_keepClothes.load();
+            j["SafeMode"] = g_safeMode.load();
             j["ScanRadius"] = g_scanRadius;
             j["NearbyRows"] = g_nearbyRows;
             j["NearbyWidths"] = g_nearbyWidths;
@@ -275,6 +276,9 @@ namespace LF::detail
     // The settings that need no game: Open Window hotkey and the Nearby Actors column widths.
     void LoadUiSettings(const nlohmann::json& a_j)
     {
+        if (auto v = Files::Find(a_j, "SafeMode"); v && v->is_boolean()) {
+            g_safeMode = v->get<bool>();  // (190) here, not in LoadSettings: the main menu shows it before a game is loaded
+        }
         for (auto [name, store] : { std::pair{ "OpenWindowKey", &g_openKey }, std::pair{ "SummonKey", &g_summonKey }, std::pair{ "SummonAllKey", &g_summonAllKey }, std::pair{ "StoreKey", &g_storeKey },
                                      std::pair{ "SavePresetKey", &g_savePresetKey }, std::pair{ "OpenInventoryKey", &g_openInvKey },
                                      std::pair{ "NearbyWindowKey", &g_nearbyWinKey }, std::pair{ "EquipKey", &g_equipKey } }) {
@@ -820,11 +824,14 @@ namespace LF::detail
 
     // The followers with Keep in New Game ticked -> LazyFollowersNGKeep.json (LazyFollowersNPC.json's layout).
     // A taken-over real NPC (e.g. Sofia) gets "RealNPC": true - a new game takes it over again (RestoreKept).
+    // (190) "Waiting": true = a kept NPC that did not come back in a new game (its voice mod off, no free entry): it
+    // stays in the file for the next new game until it is a follower again - then its own Keep box decides.
     // Nothing ticked and no file yet: no file written. Main thread.
     void WriteKeepFile()
     {
-        nlohmann::json j = nlohmann::json::object();
-        int            n = 0;
+        nlohmann::json        j = nlohmann::json::object();
+        int                   n = 0;
+        std::set<std::string> back;  // the real NPCs that are followers now ("Actor" values)
         for (int i = 0; i < static_cast<int>(g_slots.size()); ++i) {
             bool active = false, real = false, summon = false;
             {
@@ -832,6 +839,11 @@ namespace LF::detail
                 active = g_slots[i].Active() && g_slots[i].keep && g_slots[i].ref;
                 real = g_slots[i].real;
                 summon = g_slots[i].preSummon;
+            }
+            if (real) {
+                if (auto a = ActorOf(i)) {
+                    back.insert(Files::FormData(a));
+                }
             }
             if (active) {
                 auto v = Files::NPCToJson(ToNPCData(i), true);
@@ -843,11 +855,22 @@ namespace LF::detail
             }
         }
         std::error_code ec;
-        if (n == 0 && !std::filesystem::exists(Files::KeepFile(), ec)) {
+        const bool      exists = std::filesystem::exists(Files::KeepFile(), ec);
+        int             waiting = 0;
+        if (auto old = exists ? Files::ReadJson(Files::KeepFile()) : std::nullopt) {
+            for (auto& [key, value] : old->items()) {
+                auto flag = Files::Find(value, "Waiting");
+                auto who = Files::Find(value, "Actor");
+                if (flag && flag->is_boolean() && flag->get<bool>() && !(who && who->is_string() && back.contains(who->get<std::string>()))) {
+                    j["NPC" + std::to_string(n + waiting++)] = value;
+                }
+            }
+        }
+        if (n + waiting == 0 && !exists) {
             return;
         }
         if (Files::WriteJson(Files::KeepFile(), j)) {
-            Out(std::format("Keep in New Game: {} followers written", n));
+            Out(std::format("Keep in New Game: {} followers written{}", n, waiting ? std::format(", {} more still waiting to come back", waiting) : std::string{}));
         } else {
             logger::warn("Keep in New Game: couldn't save {}", Files::KeepFile().string());
         }
@@ -867,6 +890,7 @@ namespace LF::detail
                 const auto ps = value.is_object() ? Files::Find(value, "PreSummon") : nullptr;
                 const bool summon = ps && ps->is_boolean() && ps->get<bool>();
                 if (d && value.is_object() && value.contains("RealNPC")) {
+                    value["Waiting"] = true;  // (190) until it is a follower again (WriteKeepFile)
                     reals.emplace_back(std::move(*d), summon);
                     continue;
                 }
@@ -887,6 +911,14 @@ namespace LF::detail
             // Ciel.jslot) is done again exactly like Apply Settings with Override ticked - a free slot gets name,
             // preset, race and the NPC's voice, Apply finds the voice's NPC and it takes over (preset, brought to
             // the player). Its kept worn gear is put on it a few seconds later (after the take-over's gear swap).
+            if (!reals.empty()) {
+                Files::WriteJson(Files::KeepFile(), *j);
+                After(20.0f, []() {
+                    if (g_inGame.load() && !g_keepPending.load()) {
+                        WriteKeepFile();  // (190) those that are back wait no longer
+                    }
+                });
+            }
             for (auto& [d, summon] : reals) {
                 int freeSlot = -1;
                 {
@@ -900,7 +932,7 @@ namespace LF::detail
                 }
                 const auto preset = PresetKey(d.preset);
                 if (freeSlot < 0 || preset.empty() || !Lookup<RE::BGSVoiceType>(d.voice)) {
-                    logger::warn("Keep in New Game: {} couldn't come back (no free slot, or its preset / voice is gone)", d.presetName);
+                    logger::warn("Keep in New Game: {} couldn't come back (no free slot, or its preset / voice is gone) - it stays on the list for your next new game", d.presetName);
                     continue;
                 }
                 used.push_back(freeSlot);
@@ -975,6 +1007,9 @@ namespace LF::detail
             auto now = actor ? actor->GetRace() : nullptr;
             if (!now || MuManaged(actor)) {
                 continue;
+            }
+            if (AskEditedLook(i, false).mine) {
+                continue;  // ShowRaceMenu NPC keeps the new race with its edited look
             }
             std::string name;
             RE::TESRace* old = nullptr;

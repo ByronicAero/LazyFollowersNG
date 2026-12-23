@@ -1,5 +1,5 @@
 // LFInventory - Open NPC Inventory (split from LF.cpp): opening an NPC's inventory, the ContainerMenu /
-// InventoryMenu hooks that show every item, the Equip / Unequip Key and the Keep Clothes outfit hook.
+// InventoryMenu hooks that show every item, the Inventory Equip Toggle and the Keep Clothes outfit hook.
 // RE: Docs/game-inventory-menu-re.md.
 
 #include "LFInternal.h"
@@ -128,9 +128,13 @@ namespace LF::detail
         return a_obj && (a_obj->IsWeapon() || a_obj->IsArmor() || a_obj->IsAmmo() || a_obj->GetFormType() == RE::FormType::Light);
     }
 
-    // The Equip / Unequip Key (+ its Ctrl / Shift / Alt) held now; keyboard only (a gamepad menu: never).
+    // The Inventory Equip Toggle (+ its Ctrl / Shift / Alt) held now; keyboard only (a gamepad menu: never).
+    // (192) Never with ShowRaceMenu NPC installed: its own key does it then.
     bool EquipKeyDown(RE::ContainerMenu* a_menu)
     {
+        if (HasShowRaceMenuNPC()) {
+            return false;
+        }
         auto&        root = a_menu->GetRuntimeData().root;
         RE::GFxValue v;
         if (root.IsObject() && root.GetMember("_platform", &v) && v.IsNumber() && v.GetNumber() != 0.0) {
@@ -255,7 +259,7 @@ namespace LF
             logger::info("Open Inventory: game {} is not an Anniversary Edition version - the inventory shows the game's normal list", runtime.string("."sv));
             return;
         }
-        // NG 1.5.5 (first, so a changed filter call below does not stop it): the Equip / Unequip Key - the transfer's 3 calls (each must still be an E8 call;
+        // NG 1.5.5 (first, so a changed filter call below does not stop it): the Inventory Equip Toggle - the transfer's 3 calls (each must still be an E8 call;
         // another plugin's = chained). A version not checked: each must still call the transfer itself (no chaining - an E8 there could be another call).
         const std::uintptr_t trSites[] = { REL::ID(51132).address() + 0xD4, REL::ID(51133).address() + 0xCD, REL::ID(51153).address() + 0xCF };
         bool                 trOk = true;
@@ -267,10 +271,10 @@ namespace LF
             g_transfer[0] = reinterpret_cast<TransferFn>(trTr.write_call<5>(trSites[0], TransferHook<0>));
             g_transfer[1] = reinterpret_cast<TransferFn>(trTr.write_call<5>(trSites[1], TransferHook<1>));
             g_transfer[2] = reinterpret_cast<TransferFn>(trTr.write_call<5>(trSites[2], TransferHook<2>));
-            logger::info("Equip / Unequip Key: hooked the ContainerMenu transfer (3 calls{}) - key + click equips on the NPC in its trade window",
+            logger::info("Inventory Equip Toggle: hooked the ContainerMenu transfer (3 calls{}) - key + click equips on the NPC in its trade window",
                 IsCallTo(trSites[0], REL::ID(51141).address()) ? "" : ", another plugin's hook chained");
         } else {
-            logger::warn("Equip / Unequip Key is off: another mod changed the game code it needs");
+            logger::warn("Inventory Equip Toggle is off: another mod changed the game code it needs");
         }
 
         const auto           filter = REL::ID(51171).address();

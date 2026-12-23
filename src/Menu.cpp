@@ -321,8 +321,9 @@ namespace Menu
         std::unordered_map<std::string, std::array<char, 64>> g_comboSearch;
 
         // a_applied (NG, user): the entry the follower has now - a green "Applied" at the right of its row (-1 = none).
+        // a_recommended (195, user): a blue "Recommended" there, left of it "Applied" when both are on one row (-1 = none).
         template <class NameOf>
-        int SearchCombo(const char* a_id, const char* a_preview, int a_count, int a_current, NameOf a_name, int a_applied = -1)
+        int SearchCombo(const char* a_id, const char* a_preview, int a_count, int a_current, NameOf a_name, int a_applied = -1, int a_recommended = -1)
         {
             int picked = -1;
             if (!BeginSolidCombo(a_id, a_preview, g_rowWidth, ImGuiComboFlags_HeightLargest)) {
@@ -339,7 +340,8 @@ namespace Menu
             std::vector<int> shown;
             for (int i = 0; i < a_count; ++i) {
                 // NG (user): typing "Applied" finds the follower's current entry too
-                if (Contains(a_name(i), search.data()) || (i == a_applied && Contains("Applied", search.data()))) {
+                if (Contains(a_name(i), search.data()) || (i == a_applied && Contains("Applied", search.data())) ||
+                    (i == a_recommended && Contains("Recommended", search.data()))) {
                     shown.push_back(i);
                 }
             }
@@ -352,10 +354,17 @@ namespace Menu
             }
             for (int i : shown) {
                 PushID(i);
-                const float right = GetCursorPosX() + GetContentRegionAvail().x;  // the row's right edge
+                float right = GetCursorPosX() + GetContentRegionAvail().x;  // the row's right edge
                 if (Selectable(std::string(a_name(i)).c_str(), i == a_current)) {
                     picked = i;
                     CloseCurrentPopup();
+                }
+                if (i == a_recommended) {
+                    SameLine();
+                    right -= CalcTextSize("Recommended").x + 4.0f;
+                    SetCursorPosX(right);
+                    TextColored(kSectionBlue, "Recommended");
+                    right -= 8.0f;
                 }
                 if (i == a_applied) {
                     SameLine();
@@ -372,13 +381,28 @@ namespace Menu
             return picked;
         }
 
+        // (197, user: "in the box instead of outside") A blue text inside a closed drop-down, left of its arrow. a_at = where the
+        // drop-down was drawn (screen), a_shown = the text it shows. Left out when both don't fit (the list still has it).
+        void TextInCombo(const ImVec2& a_at, const std::string& a_shown, const char* a_text)
+        {
+            const auto  style = GetStyle();
+            const float padX = style ? style->FramePadding.x : 4.0f;
+            const float padY = style ? style->FramePadding.y : 3.0f;
+            const float x = a_at.x + g_rowWidth - GetFrameHeight() - padX - CalcTextSize(a_text).x;  // the arrow is as wide as it is high
+            if (a_at.x + padX + CalcTextSize(a_shown.c_str()).x + 8.0f > x) {
+                return;
+            }
+            ImDrawListManager::AddText(GetWindowDrawList(), ImVec2{ x, a_at.y + padY }, ColorConvertFloat4ToU32(kSectionBlue), a_text);
+        }
+
         // SearchCombo over Choices; returns the picked form ID or 0. a_none = text when a_current is not listed.
-        // a_applied: the follower's applied form (0 = none) - marked "Applied" in the list.
+        // a_applied: the follower's applied form (0 = none) - marked "Applied" in the list. a_recommended (195): same, "Recommended".
         RE::FormID ChoiceSearchCombo(const char* a_id, const std::vector<LF::Choice>& a_list, RE::FormID a_current, const char* a_none = "(none)",
-            RE::FormID a_applied = 0)
+            RE::FormID a_applied = 0, RE::FormID a_recommended = 0)
         {
             int cur = -1;
             int applied = -1;
+            int recommended = -1;
             for (int i = 0; i < static_cast<int>(a_list.size()); ++i) {
                 if (a_list[i].id == a_current && cur < 0) {
                     cur = i;
@@ -386,9 +410,12 @@ namespace Menu
                 if (a_applied && a_list[i].id == a_applied && applied < 0) {
                     applied = i;
                 }
+                if (a_recommended && a_list[i].id == a_recommended && recommended < 0) {
+                    recommended = i;
+                }
             }
             const int picked = SearchCombo(a_id, cur >= 0 ? a_list[cur].name.c_str() : a_none, static_cast<int>(a_list.size()), cur,
-                [&](int i) -> std::string_view { return a_list[i].name; }, applied);
+                [&](int i) -> std::string_view { return a_list[i].name; }, applied, recommended);
             return picked >= 0 ? a_list[picked].id : 0;
         }
 
@@ -910,6 +937,9 @@ namespace Menu
             }
             const auto& snap = *snapOpt;
             const auto& lists = *snap.lists;
+            if (LF::SafeMode()) {
+                TextColored(kWarnOrange, "Safe Mode is on. Presets aren't put on until you turn it off in Settings.");
+            }
 
             Section("Follower", nullptr, false);
             if (!FollowerPicker(snap, true)) {
@@ -1009,15 +1039,22 @@ namespace Menu
                 }
             }
             EndRowNoReset();
-            BeginRow("Race", "The follower's race. Picking a preset already picks the race it was made for.\n[plugin] means the race comes from a mod.");
+            BeginRow("Race", "The follower's race. Picking a preset already picks the race it was made for.\nRecommended is that race. Another one can break the face.\n[plugin] means the race comes from a mod.");
+            const auto       madeFor = lists.presetRaces.find(e.presetFile);  // (195, 197, user) blue "Recommended" in the box: the preset's race
+            const RE::FormID recommended = madeFor != lists.presetRaces.end() ? madeFor->second : 0;
+            const ImVec2     raceBox = GetCursorScreenPos();
             {
                 // NG (user, 133): no "(preset's race)" mark and no moving it first any more - the plain sorted list
-                if (auto id = ChoiceSearchCombo("##v", lists.races, e.race, "(none)", hasApplied ? applied.race : 0)) {
+                if (auto id = ChoiceSearchCombo("##v", lists.races, e.race, "(none)", hasApplied ? applied.race : 0, recommended)) {
                     e.race = id;
                     Touched(e);
                 }
             }
             EndRowNoReset();
+            if (recommended && e.race == recommended) {
+                const auto name = std::find_if(lists.races.begin(), lists.races.end(), [&](const LF::Choice& c) { return c.id == e.race; });
+                TextInCombo(raceBox, name != lists.races.end() ? name->name : std::string{}, "Recommended");
+            }
             const bool erinRace = lists.erinRaces.contains(e.race);  // NG (user): Erin Preset only for an Erin race
             // NG (user): the Erin race's own preset (extra tints, eye colour set, skin, head-part adjust) - RaceMenu's .jslot
             // does not have it. Only while an Erin race is picked in Race (MuErinRace.dll installed).
@@ -1860,16 +1897,16 @@ namespace Menu
             return done;
         }
 
-        // A Settings checkbox row with Reset (default on).
-        void FlagRow(const char* a_label, const char* a_tip, bool a_value, void (*a_set)(bool))
+        // A Settings checkbox row with Reset (a_default: what Reset sets).
+        void FlagRow(const char* a_label, const char* a_tip, bool a_value, void (*a_set)(bool), bool a_default = true)
         {
             if (!BeginRow(a_label, a_tip)) {
                 return;
             }
             bool v = a_value;
             bool changed = Checkbox("##v", &v);
-            if (EndRow(v)) {
-                v = true;
+            if (EndRow(v == a_default)) {
+                v = a_default;
                 changed = true;
             }
             if (changed) {
@@ -1920,13 +1957,9 @@ namespace Menu
             }
         }
 
-        std::map<Hotkey::Key, LF::KeyBinding> g_keyAtStart;  // each hotkey as the settings file had it when the game started
-
-        // A Hotkey section row: the key button (click, then press a key) + Clear (no key, greyed when none) + Reset
-        // (NG, user: "clear and reset button") = back to the key it had when the game started (greyed when unchanged).
+        // A Hotkey section row: the key button (click, then press a key) + Clear (no key, greyed when none). (194, user) no Reset.
         void HotkeyRow(const char* a_label, const char* a_tip, Hotkey::Key a_which, LF::KeyBinding a_key, void (*a_set)(LF::KeyBinding))
         {
-            const auto start = g_keyAtStart.try_emplace(a_which, a_key).first->second;  // first draw = the loaded key
             if (!BeginRow(a_label, a_tip)) {
                 return;
             }
@@ -1953,14 +1986,7 @@ namespace Menu
             if (a_key.IsSet() && IsItemHovered()) {
                 SolidTooltip("No key");
             }
-            const bool unchanged = a_key.vk == start.vk && a_key.mods == start.mods;
-            const auto resetTip = std::format("Back to {}", Hotkey::Name(start));
-            if (EndRow(unchanged, resetTip.c_str())) {
-                if (capturing) {
-                    Hotkey::CancelCapture();
-                }
-                a_set(start);
-            }
+            EndRowNoReset();
         }
 
         std::set<std::string> g_presetSel;  // Settings > Presets: the ticked files ("<name>.jslot" / "<name>.jslot.hidden")
@@ -2207,6 +2233,14 @@ namespace Menu
             }
         }
 
+        // (190) The Safe Mode box: under Behaviour, and alone on the page at the main menu (a save that crashes at the load
+        // never gets to the page otherwise).
+        void SafeModeRow()
+        {
+            FlagRow("Safe Mode", "Followers come back without their presets. Use it when a save or a new game\ncrashes because of a follower's look. You can turn it on at the main menu, before loading.\nTurn it off to give everyone their look back.",
+                LF::SafeMode(), LF::SetSafeMode, false);
+        }
+
         void __stdcall RenderSettings()
         {
             const bool opened = NoteDrawn(4);
@@ -2214,6 +2248,10 @@ namespace Menu
                 g_presetNotice.clear();  // NG (user): the Presets result goes away once the menu was closed
             }
             BeginPage("settings", true);
+            if (LF::FormsFound() && !LF::InGame()) {
+                Section("Behaviour", nullptr, false);
+                SafeModeRow();
+            }
             auto snapOpt = Ready();
             if (!snapOpt) {
                 return;
@@ -2255,13 +2293,14 @@ namespace Menu
             // NG (150, user: Storage / summon put a naked follower's clothes back on)
             FlagRow("Keep Clothes", "Followers keep wearing what you put on them. The game stops swapping in\nthe best clothes they carry. Skyrim 1.5.97, 1.6.1170 and 1.7.104.",
                 LF::KeepClothes(), LF::SetKeepClothes);
+            SafeModeRow();
 
             DrawStatus();  // NG 1.5.5 (user): Plugin Status below Behaviour
 
             // NG (user): the every-item inventory lists as options (game 1.6.1170 / 1.7.104)
             Section("Inventory");
             // NG 1.5.5 (user): ShowRaceMenu NPC's Full Inventory boxes decide when it is installed (it skips our list hooks)
-            const bool srmnpc = GetModuleHandleW(L"ShowRaceMenuNPC.dll") != nullptr;
+            const bool srmnpc = LF::HasShowRaceMenuNPC();
             if (srmnpc) {
                 TextDisabled("ShowRaceMenu NPC is installed - it handles Full Inventory (its Logging page > Options).");
                 if (IsItemHovered()) {
@@ -2270,9 +2309,9 @@ namespace Menu
             }
             BeginDisabled(srmnpc);
             FlagRow("Full Inventory Player", "Shows every item you carry, even hidden ones like skins and mod items.",
-                LF::FullInventoryPlayer(), LF::SetFullInventoryPlayer);
+                LF::FullInventoryPlayer(), LF::SetFullInventoryPlayer, false);
             FlagRow("Full Inventory NPC", "Shows every item the NPC carries, including its outfit and hidden items.",
-                LF::FullInventoryNPC(), LF::SetFullInventoryNPC);
+                LF::FullInventoryNPC(), LF::SetFullInventoryNPC, false);
             EndDisabled();
 
             std::error_code ec;
@@ -2328,10 +2367,14 @@ namespace Menu
                 Hotkey::Key::kStore, LF::StoreKey(), LF::SetStoreKey);
             HotkeyRow("Save Player Preset", "Saves your own look as a preset your followers can use.\nType a name, Enter saves, Esc cancels.",
                 Hotkey::Key::kSavePreset, LF::SavePresetKey(), LF::SetSavePresetKey);
+            // (192, user) the same rule as Full Inventory: ShowRaceMenu NPC has these two hotkeys, so its own are used
+            // (194, user) greyed out only, no text line
+            BeginDisabled(srmnpc);
             HotkeyRow("Open NPC Inventory", "Opens the inventory of the person ticked in Nearby Actors, so you can trade items.\nWorks on any living NPC near you.",
                 Hotkey::Key::kOpenInventory, LF::OpenInventoryKey(), LF::SetOpenInventoryKey);
-            HotkeyRow("Equip / Unequip Key", "Hold this key and click an item while trading with an NPC to make them wear it or take it off.",
+            HotkeyRow("Inventory Equip Toggle", "Hold this key and click an item while trading with an NPC to make them wear it or take it off.",
                 Hotkey::Key::kEquipKey, LF::EquipKey(), LF::SetEquipKey);  // NG 1.5.5
+            EndDisabled();
             HotkeyRow("Nearby Actors Window", "Opens Nearby Actors in its own small window.",
                 Hotkey::Key::kNearbyWindow, LF::NearbyWindowKey(), LF::SetNearbyWindowKey);
 

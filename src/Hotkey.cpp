@@ -100,7 +100,7 @@ namespace Hotkey
             { Key::kSavePreset, "Save Player Preset", LF::SavePresetKey, LF::SetSavePresetKey },
             { Key::kOpenInventory, "Open NPC Inventory", LF::OpenInventoryKey, LF::SetOpenInventoryKey },
             { Key::kNearbyWindow, "Nearby Actors Window", LF::NearbyWindowKey, LF::SetNearbyWindowKey },
-            { Key::kEquipKey, "Equip / Unequip Key", LF::EquipKey, LF::SetEquipKey },  // NG 1.5.5: held key, read by LF.cpp
+            { Key::kEquipKey, "Inventory Equip Toggle", LF::EquipKey, LF::SetEquipKey },  // NG 1.5.5: held key, read by LF.cpp
         };
 
         bool Same(const LF::KeyBinding& a_a, const LF::KeyBinding& a_b) { return a_a.vk == a_b.vk && a_a.mods == a_b.mods; }
@@ -136,7 +136,7 @@ namespace Hotkey
             const auto            summonAll = LF::SummonAllKey();
             const auto            store = LF::StoreKey();
             const auto            savePreset = LF::SavePresetKey();
-            const auto            openInv = LF::OpenInventoryKey();
+            const auto            openInv = LF::HasShowRaceMenuNPC() ? LF::KeyBinding{} : LF::OpenInventoryKey();  // (192) its own hotkey is used then
             const auto            nearbyWin = LF::NearbyWindowKey();
             const bool            capturing = g_capturing.load();
             if (capturing) {
@@ -170,7 +170,7 @@ namespace Hotkey
                         g_capturing = false;
                         break;
                     }
-                    // NG 1.5.5: the Equip / Unequip Key may be Ctrl / Shift / Alt alone (the generic keys come before L / R ones)
+                    // NG 1.5.5: the Inventory Equip Toggle may be Ctrl / Shift / Alt alone (the generic keys come before L / R ones)
                     const bool modAlone = g_captureFor.load() == Key::kEquipKey && (vk == VK_CONTROL || vk == VK_SHIFT || vk == VK_MENU);
                     if (modAlone || Bindable(vk)) {
                         const LF::KeyBinding k{ static_cast<std::uint32_t>(vk), modAlone ? 0u : HeldMods(now) };
@@ -244,9 +244,12 @@ namespace Hotkey
                 }
             }
         }).detach();
-        logger::info("Hotkey reader started (Open Window: {}, Summon Follower: {}, Summon All: {}, Storage: {}, Save Player Preset: {}, Open NPC Inventory: {}, Nearby Actors Window: {}, Equip / Unequip Key: {})",
+        logger::info("Hotkey reader started (Open Window: {}, Summon Follower: {}, Summon All: {}, Storage: {}, Save Player Preset: {}, Open NPC Inventory: {}, Nearby Actors Window: {}, Inventory Equip Toggle: {})",
             Name(LF::OpenWindowKey()), Name(LF::SummonKey()), Name(LF::SummonAllKey()), Name(LF::StoreKey()), Name(LF::SavePresetKey()), Name(LF::OpenInventoryKey()),
             Name(LF::NearbyWindowKey()), Name(LF::EquipKey()));
+        if (LF::HasShowRaceMenuNPC()) {
+            logger::info("ShowRaceMenu NPC is installed: its Open NPC Inventory and Inventory Equip Toggle hotkeys are used, ours are off");
+        }
     }
 
     // NG (user): a settings file from before "one key per hotkey" can give one key to several hotkeys - the first row

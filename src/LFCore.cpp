@@ -44,11 +44,14 @@ namespace LF::detail
     bool g_allSpells = false;
     bool g_spellsEnabled = true;               // new (Settings): off greys out the Spells page
     // NG (user): Settings > Full Inventory Player / NPC - the inventory hooks' every-item lists (read by the hooks)
-    std::atomic<bool> g_fullInvPlayer{ true };
-    std::atomic<bool> g_fullInvNpc{ true };
+    // (185, user: a Nexus report took the shown body / script items for a bug) both off by default
+    std::atomic<bool> g_fullInvPlayer{ false };
+    std::atomic<bool> g_fullInvNpc{ false };
     // NG (150, user: "Storage doesn't keep the current equip state"): Settings > Keep Clothes - the game's outfit update
     // (OutfitUpdateHook) is skipped for active followers. g_keepRefs = their refs, read by the hook on any thread
     // (own lock, never held while calling the game; taken after g_lock, never before it).
+    std::atomic<bool>       g_safeMode{ false };  // (190) no presets are put on followers
+    std::set<int>           g_safeFull;           // (190) slots whose full pass Safe Mode held back (main thread)
     std::atomic<bool>       g_keepClothes{ true };
     std::shared_mutex       g_keepMutex;
     std::vector<RE::FormID> g_keepRefs;
@@ -64,7 +67,7 @@ namespace LF::detail
     std::atomic<std::uint64_t> g_savePresetKey{ 0 };  // Save Player Preset hotkey, same layout
     std::atomic<std::uint64_t> g_openInvKey{ 0 };     // NG (user): Open Inventory hotkey, same layout
     std::atomic<std::uint64_t> g_nearbyWinKey{ 0 };   // NG (user): Nearby Actors Window hotkey, same layout
-    std::atomic<std::uint64_t> g_equipKey{ VK_CONTROL };  // NG 1.5.5 (user): Equip / Unequip Key, same layout; Ctrl by default
+    std::atomic<std::uint64_t> g_equipKey{ VK_CONTROL };  // NG 1.5.5 (user): Inventory Equip Toggle, same layout; Ctrl by default
     std::shared_ptr<const Lists> g_lists = std::make_shared<Lists>();
 
     std::atomic<bool>     g_inGame{ false };
@@ -417,6 +420,10 @@ namespace LF::detail
         if (!a_actor || !Papyrus::HasFunction("NiOverride", "GetMorphNames") || !Papyrus::HasFunction("NiOverride", "GetMorphKeys") ||
             !Papyrus::HasFunction("NiOverride", "GetMorphValue")) {
             Out(std::format("{} - body morphs: NiOverride morph functions not found", a_label));
+            return;
+        }
+        if (!Papyrus::GameReady()) {  // (199) a pass starts while the save still loads: only this log line is skipped, no warning
+            Out(std::format("{} - body morphs: not read, the game is still loading", a_label));
             return;
         }
         auto s = std::make_shared<MorphScan>();

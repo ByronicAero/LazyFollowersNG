@@ -38,7 +38,9 @@ namespace
         bool          answered = false;
         void*         ctx = nullptr;
         void (*add)(void* a_ctx, RE::FormID a_ref, const char* a_preset, const char* a_erinPreset) = nullptr;
+        bool asksForLooks = false;  // version 2: this LF NG asks for edited looks ('LFLK', LF::EditedLook)
     };
+    constexpr std::uint32_t kQueryV1Size = 0x18;  // up to add
 
     void OnShowRaceMenuMessage(SKSE::MessagingInterface::Message* a_message)
     {
@@ -46,13 +48,16 @@ namespace
             const auto ids = static_cast<const RE::FormID*>(a_message->data);
             logger::info("ShowRaceMenu NPC: race of {:08X} reset to {:08X}", ids[0], ids[1]);
             LF::RaceResetByShowRaceMenu();
-        } else if (a_message && a_message->type == 'SRLQ' && a_message->dataLen >= sizeof(LfFollowersQuery) && a_message->data) {
+        } else if (a_message && a_message->type == 'SRLQ' && a_message->dataLen >= kQueryV1Size && a_message->data) {
             auto query = static_cast<LfFollowersQuery*>(a_message->data);
             if (query->version >= 1 && query->add) {
                 LF::ForEachFollowerPreset([query](RE::FormID a_ref, const std::string& a_preset, const std::string& a_erin) {
                     query->add(query->ctx, a_ref, a_preset.c_str(), a_erin.c_str());
                 });
                 query->answered = true;
+                if (query->version >= 2 && a_message->dataLen >= sizeof(LfFollowersQuery)) {
+                    query->asksForLooks = true;
+                }
             }
         }
     }
@@ -66,8 +71,11 @@ namespace
         switch (a_message->type) {
         case SKSE::MessagingInterface::kPostLoad:
             LF::LoadEarlySettings();
+            LF::InstallNffSeqFix();  // (193) before the game reads the plugins
             // NG 1.3.3: ShowRaceMenu NPC (optional) - its Reset Lazy Follower sends the race it set back
-            SKSE::GetMessagingInterface()->RegisterListener("ShowRaceMenu NPC", OnShowRaceMenuMessage);
+            if (LF::HasShowRaceMenuNPC()) {  // (199) not installed: SKSE would log an error for it
+                SKSE::GetMessagingInterface()->RegisterListener("ShowRaceMenu NPC", OnShowRaceMenuMessage);
+            }
             Menu::Register();
             Hotkey::Start();
             break;
@@ -77,6 +85,7 @@ namespace
             break;
         case SKSE::MessagingInterface::kDataLoaded:
             LF::LoadForms();
+            LF::LogNffSeqFix();
             if (LF::FormsFound()) {
                 LF::InstallSinks();
                 Voice::Install();  // modded voices: follower lines in that voice
