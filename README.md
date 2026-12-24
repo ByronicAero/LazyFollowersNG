@@ -138,6 +138,29 @@ Up to 1.5.3 these were in folders called `LazyFollowersNG` (`SKSE/Plugins/LazyFo
 
 The log is at `Documents\My Games\Skyrim Special Edition\SKSE\LazyFollowersNG.log`.
 
+## Crashing
+
+If your save or a new game keeps crashing, a follower's look could be the cause. Try Safe Mode:
+
+1. At the main menu, hold **Alt + R**.
+2. Load your save or start a new game while holding it.
+3. Let go once the loading screen shows.
+
+In a save, your followers are still there, just without their presets. In a new game, followers with Keep in New Game stay out. They stay on the list for your next new game.
+
+You can also tick Safe Mode at the main menu: SKSE Menu Framework > Lazy Followers > Settings. It stays on until you untick it.
+
+If your save loads with Safe Mode on:
+
+- Pick another preset for the follower that caused it and press Apply Settings, or remove them.
+- Save, then load that save without the key. Everyone gets their look back.
+
+If a new game only works with Safe Mode on:
+
+- On the Followers page, right-click the follower under Left Out and take them off the list.
+
+If it still crashes, it's probably something else, like another mod, a follower's gear, or a follower from another mod. Try an older save.
+
 ## Building
 
 You need:
