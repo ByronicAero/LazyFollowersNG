@@ -1863,8 +1863,11 @@ namespace Menu
             const bool      can = a_snap.raceMenu && !file.empty() && !target.empty();
             std::error_code ec;
             const bool      exists = !file.empty() && std::filesystem::exists(Files::PresetFolder() / (file + ".jslot"), ec);
-            const auto      question = exists ? std::format("{}.jslot already exists. Overwrite it with {}'s look?", file, target)
+            auto            question = exists ? std::format("{}.jslot already exists. Overwrite it with {}'s look?", file, target)
                                               : std::format("Save {}'s look as {}.jslot?", target, file);
+            if (Files::HasEditedLook(file)) {
+                question += "\nThis also replaces the look you made for it with ShowRaceMenu NPC.";  // (200)
+            }
             const char*     tip = !a_snap.raceMenu ? "Needs RaceMenu." : target.empty() ? "Tick an actor in the list first." :
                                   file.empty() ? "Type a preset name first." : "Saves the ticked person's look as a preset.";
             if (ConfirmButton("Save Actor Preset", tip, question, !can)) {
@@ -2527,6 +2530,9 @@ namespace Menu
                 std::error_code ec;
                 if (!file.empty() && std::filesystem::exists(Files::PresetFolder() / (file + ".jslot"), ec)) {
                     TextColored(kErrorRed, "%s.jslot already exists - Save overwrites it.", file.c_str());
+                }
+                if (Files::HasEditedLook(file)) {
+                    TextColored(kErrorRed, "Save also replaces the look you made for it with ShowRaceMenu NPC.");  // (200)
                 }
                 const bool can = !file.empty() && LF::InGame();
                 BeginDisabled(!can);

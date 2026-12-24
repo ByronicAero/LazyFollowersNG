@@ -379,6 +379,12 @@ namespace LF
             const auto before = std::filesystem::exists(path, ec) ? std::filesystem::last_write_time(path, ec) : std::filesystem::file_time_type{};
             const std::string who = DisplayName(actor);
             const auto        handle = actor->GetHandle();
+            // (200) a follower saved over its own preset: an edit of it is this look already and knows more (race, skin) - it stays
+            bool ownPreset = false;
+            if (const int slot = SlotOfActor(actor); slot >= 0) {
+                std::lock_guard lock(g_lock);
+                ownPreset = g_slots[slot].Active() && _stricmp(g_slots[slot].preset.c_str(), file.c_str()) == 0;
+            }
             RE::TESRace*      race = actor->GetRace();  // (196, user) written into the preset: the file itself doesn't say it
             // NG 1.2 (user: the player's tint .dds was never written - "the tint texture is not loaded"; the
             // player's face tint is not a plain texture). For the player use RaceMenu's own player save,
@@ -398,6 +404,7 @@ namespace LF
                             // NG (166, user: on 1.7.104 RaceMenu 0.5.0.0 writes the .jslot but no tint .dds -> the follower's
                             // face shows purple): RaceMenu wrote none -> we write the player's face tint ourselves
                             if (jslot) {
+                                Files::RealErinParts(path);  // (201)
                                 Files::StampPresetRace(path, race);  // (196)
                             }
                             std::string err;
@@ -409,6 +416,9 @@ namespace LF
                                 } else {
                                     logger::warn("No face tint saved for {}: RaceMenu didn't write one and ours failed too ({})", file, err);
                                 }
+                            }
+                            if (jslot) {
+                                Files::ReplaceEditedLook(file);  // (200) after the tint: both files are copied
                             }
                             const auto text = !jslot ? std::format("RaceMenu didn't save {}.jslot - check RaceMenu's log (skee64.log or skee.log).", file) :
                                               tint   ? std::format("Saved {}'s preset as {}.jslot + {}.dds", who, file, file) :
@@ -425,7 +435,7 @@ namespace LF
                 SetNotice(okPlayer ? "Saving preset..." : "RaceMenu didn't respond - wait a moment and try again.", !okPlayer);
                 return;
             }
-            const bool ok = Papyrus::CallStatic("CharGen", "SaveCharacterPreset", [path, before, who, file, handle, race](const Papyrus::Variable&) {
+            const bool ok = Papyrus::CallStatic("CharGen", "SaveCharacterPreset", [path, before, who, file, handle, race, ownPreset](const Papyrus::Variable&) {
                 std::error_code e;
                 const bool      written = std::filesystem::exists(path, e) && std::filesystem::last_write_time(path, e) != before;
                 if (!written) {
@@ -434,13 +444,18 @@ namespace LF
                     return;
                 }
                 // then the face tint, like the console's Textures\CharGen\Exported\<name>.dds (main thread: D3D)
-                OnMain([path, who, file, handle, race]() {
+                OnMain([path, who, file, handle, race, ownPreset]() {
+                    Files::RealErinParts(path);          // (201)
                     Files::StampPresetRace(path, race);  // (196)
                     auto        ref = handle.get();
                     auto        target = ref ? ref->As<RE::Actor>() : nullptr;
                     std::string err;
                     const auto  dds = std::filesystem::path("Data/Textures/CharGen/Exported") / (file + ".dds");
-                    if (target && Tint::ExportFaceTint(target, dds, err)) {
+                    const bool  tint = target && Tint::ExportFaceTint(target, dds, err);
+                    if (!ownPreset) {
+                        Files::ReplaceEditedLook(file);  // (200) after the tint: both files are copied
+                    }
+                    if (tint) {
                         SetNotice(std::format("Saved {}'s preset as {}.jslot + {}.dds", who, file, file));
                     } else {
                         SetNotice(std::format("Saved {}'s preset as {}.jslot, but without face colours (no tint .dds): {}", who, file, target ? err : "actor gone"), !target || !err.empty());

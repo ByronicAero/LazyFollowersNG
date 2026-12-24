@@ -588,6 +588,114 @@ namespace Files
         logger::info("Preset {}: race {} saved in it", a_path.filename().string(), key);
     }
 
+    // (201) ErinRace makes copies of head parts while the game runs ("ErinMorphs<n>_<part>*<serial>", ErinRace.esm|BFFxxx): the part
+    // one was made from, by its editor ID. nullptr = a_part is not such a copy, or its original isn't there.
+    static RE::BGSHeadPart* ErinOriginalPart(RE::BGSHeadPart* a_part)
+    {
+        const std::string_view id = a_part && a_part->GetFormEditorID() ? a_part->GetFormEditorID() : "";
+        const auto             under = id.find('_');
+        const auto             star = id.rfind('*');
+        if (!id.starts_with("ErinMorphs") || under == std::string_view::npos || star == std::string_view::npos || under + 1 >= star) {
+            return nullptr;
+        }
+        auto real = RE::TESForm::LookupByEditorID<RE::BGSHeadPart>(std::string(id.substr(under + 1, star - under - 1)));
+        if (!real) {
+            logger::warn("Erin head part {} has no original in this game - it can be missing after a restart", id);
+        }
+        return real;
+    }
+
+    // (201) A preset RaceMenu just saved can name ErinRace's copies. They are gone when the game closes: no head after a restart.
+    // The original parts are written instead; the rest of the file stays as RaceMenu wrote it. Main thread (form lookups).
+    void RealErinParts(const std::filesystem::path& a_path)
+    {
+        std::string text;
+        {
+            std::ifstream in(a_path, std::ios::binary);
+            text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        int changed = 0;
+        for (auto part : PresetHeadParts(nlohmann::json::parse(text, nullptr, false))) {
+            auto real = ErinOriginalPart(part);
+            auto from = real ? part->GetFile(0) : nullptr;
+            auto to = real ? real->GetFile(0) : nullptr;
+            if (!from || !to) {
+                continue;
+            }
+            const auto key = [](RE::TESFile* a_file, RE::FormID a_id) {
+                return std::format("\"{}|{:06X}\"", a_file->GetFilename(), a_id & (a_file->IsLight() ? 0xFFF : 0xFFFFFF));
+            };
+            const auto old = key(from, part->GetFormID());
+            const auto at = text.find(old);
+            const auto open = at == std::string::npos ? at : text.rfind('{', at);
+            if (open == std::string::npos) {
+                logger::warn("Preset {}: Erin head part {} not found in the text", a_path.filename().string(), old);
+                continue;
+            }
+            text.replace(at, old.size(), key(to, real->GetFormID()));
+            // the number next to it: "formId" : <n>
+            if (const auto id = text.find("\"formId\"", open); id != std::string::npos && id < at) {
+                const auto first = text.find_first_of("0123456789", id);
+                const auto last = first == std::string::npos ? first : text.find_first_not_of("0123456789", first);
+                if (last != std::string::npos && last < at) {
+                    text.replace(first, last - first, std::to_string(real->GetFormID()));
+                }
+            }
+            ++changed;
+        }
+        if (changed == 0) {
+            return;
+        }
+        if (nlohmann::json::parse(text, nullptr, false).is_discarded() || !WriteText(a_path, text)) {
+            logger::warn("Preset {}: Erin's temporary head parts couldn't be replaced - the head can be missing after a restart", a_path.filename().string());
+            return;
+        }
+        logger::info("Preset {}: {} temporary Erin head part(s) replaced by the original ones", a_path.filename().string(), changed);
+    }
+
+    // (200) Where ShowRaceMenu NPC (2.0) keeps a follower preset's edit: LookFiles.h FollowerFile there.
+    static std::filesystem::path EditedLookFile(const std::string& a_name)
+    {
+        return std::filesystem::path("Data/SKSE/Plugins/CharGen/ShowRaceMenuNPC/Followers") / (a_name + ".jslot");
+    }
+
+    bool HasEditedLook(const std::string& a_name)
+    {
+        std::error_code ec;
+        return !a_name.empty() && std::filesystem::exists(EditedLookFile(a_name), ec);
+    }
+
+    // (200, user: "we can't override the Save Actor Preset") A preset saved over an edited one didn't show: followers get the
+    // edit (AskEditedLook). The edit's files are written over, not deleted: ShowRaceMenu NPC keeps its list of edits in
+    // memory and would miss them until a restart. The old edit's race goes with it, so the slot's race counts again.
+    void ReplaceEditedLook(const std::string& a_name)
+    {
+        if (!HasEditedLook(a_name)) {
+            return;
+        }
+        std::string text;
+        {
+            std::ifstream in(PresetFolder() / (a_name + ".jslot"), std::ios::binary);
+            text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        if (nlohmann::json::parse(text, nullptr, false).is_discarded() || !WriteText(EditedLookFile(a_name), text)) {
+            logger::warn("{}.jslot is saved, but its look edited with ShowRaceMenu NPC couldn't be replaced - followers still show that one", a_name);
+            return;
+        }
+        const auto      dds = std::filesystem::path("Data/Textures/CharGen/Exported") / (a_name + ".dds");
+        const auto      editedDds = std::filesystem::path("Data/Textures/CharGen/ShowRaceMenuNPC/Followers") / (a_name + ".dds");
+        std::error_code ec;
+        if (std::filesystem::exists(dds, ec)) {
+            std::filesystem::create_directories(editedDds.parent_path(), ec);
+            ec.clear();
+            std::filesystem::copy_file(dds, editedDds, std::filesystem::copy_options::overwrite_existing, ec);
+            if (ec) {
+                logger::warn("{}: the face colours of its look edited with ShowRaceMenu NPC couldn't be replaced ({})", a_name, ec.message());
+            }
+        }
+        logger::info("Preset {}: its look edited with ShowRaceMenu NPC is replaced by the new one", a_name);
+    }
+
     // NG (user): the race a preset was made for: the one saved in it (194, 196), else a guess. A plain .jslot has no race field, so every head part votes for the races
     // of its valid-race list (RNAM; the face part counts 3, the rest 1); the race with most votes wins, ties go to a
     // playable, then a non-vampire race. Cached per file + write time (main thread: form lookups). 0 = unknown.

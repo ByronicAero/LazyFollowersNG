@@ -4,7 +4,7 @@ A rewrite of [Lazy Followers](https://www.nexusmods.com/skyrimspecialedition/mod
 
 It comes with its own updated copy of `LazyFollowers.esp` and uses the same files and folders as the original, so your presets, NPC files and config carry over.
 
-Version 1.5.9. Made and tested on Skyrim **AE 1.6.1170**, and also tested on **SE 1.5.97** and **AE 1.7.104**.
+Version 1.5.10. Made and tested on Skyrim **AE 1.6.1170**, and also tested on **SE 1.5.97** and **AE 1.7.104**.
 
 ## Requirements
 
@@ -56,6 +56,7 @@ You **don't** need the original Lazy Followers, since this mod brings its own es
 - **Combat Styles**: the 10 Lazy Followers combat styles with all their values. The Follower section opens that follower's style.
 - **Settings**
   - Nearby Actors with Save Actor Preset: save the RaceMenu look and face tint of anyone nearby, no console needed. The race is saved with it, so picking that preset later also picks the right race (Save Player Preset does the same). Whoever you selected in the console, or else whoever you're looking at, is ticked for you.
+    - Saving under a name you already used overwrites that preset. If you edited it with ShowRaceMenu NPC, that edit is replaced too, and you're told before you save. Press Apply Settings to see the new look on your follower.
   - RaceMenu Mode, behaviour options, Config / NPC files and logging. RaceMenu Mode decides what a preset brings over, and you add the numbers up: 1 overlays, 2 body, 4 bone sizes like head size and height, 8 skin. The default 11 is the original mod's and leaves out bone sizes. Set it to 15 to get everything.
   - Safe Mode (off by default): followers come back without their presets. Use it when a save or a new game crashes because of a follower's look. You can turn it on at the main menu before loading, and everyone gets their look back when you turn it off.
   - Keep Clothes (on by default): followers keep wearing what you left them in. The game stops putting the best clothes they carry back on when they load in, change area or get summoned (also after Storage). Outfit manager mods that dress followers themselves still work as usual.
@@ -94,6 +95,8 @@ These lists are **off by default**. Turn them on in Settings > Inventory: Full I
 
 - Skyrim 1.7.104 with RaceMenu 0.5.0 (beta): RaceMenu doesn't put paints or overlays on anyone, and doesn't save a face tint .dds with a preset. Lazy Followers NG saves the tint itself when you use Save Player Preset, so faces get the right colours. Paints stay missing until RaceMenu gets fixed.
 - Skyrim 1.7.104: Erin presets on followers are new there. Erin Race used to crash when one went on an NPC, and Lazy Followers NG now works around that. RaceMenu for 1.7.104 is still a beta, so if a save keeps crashing, turn on Safe Mode (Settings > Behaviour, also at the main menu), load it and take the Erin preset off. On other 1.7 versions, and with RaceMenu 0.5 on any other Skyrim, the Erin Preset option is still off.
+- Face colours of a preset you overwrote can stay the old ones until you restart the game, because Skyrim keeps textures it already loaded.
+- Presets saved from an Erin character before 1.5.10 can leave a follower without a head after a restart. Save the preset again to fix it.
 
 **What's different from the original mod**
 

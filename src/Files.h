@@ -38,6 +38,10 @@ namespace Files
     // NG (user): the race a preset was made for, from its head parts' valid-race lists. 0 = unknown. Main thread.
     RE::FormID PresetRace(const std::string& a_presetFile);
     void       StampPresetRace(const std::filesystem::path& a_path, RE::TESRace* a_race);  // (196) writes the race into a preset just saved
+    void       RealErinParts(const std::filesystem::path& a_path);  // (201) a preset just saved: ErinRace's temporary head parts -> the original ones
+    // (200) ShowRaceMenu NPC's own copy of a preset it edited (a_name: no ending); followers show that one, not the preset.
+    bool HasEditedLook(const std::string& a_name);
+    void ReplaceEditedLook(const std::string& a_name);  // the preset just saved goes into that copy too (nothing without one)
     // NG: an empty RaceMenu preset (written once); its key for CharGen.LoadCharacterEx, "" = could not write it.
     // Loading it erases RaceMenu's per-NPC sculpt data and custom face morphs (Remove on a real NPC).
     std::string CleanPresetKey();
