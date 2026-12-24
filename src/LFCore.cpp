@@ -51,6 +51,8 @@ namespace LF::detail
     // (OutfitUpdateHook) is skipped for active followers. g_keepRefs = their refs, read by the hook on any thread
     // (own lock, never held while calling the game; taken after g_lock, never before it).
     std::atomic<bool>       g_safeMode{ false };  // (190) no presets are put on followers
+    std::atomic<bool>       g_safeForced{ false };  // (203) the Safe Mode key was held for this load: on until the next one
+    std::vector<KeptFollower> g_keptHeld;     // (203) kept followers Safe Mode left out of this new game (Followers page list); g_lock
     std::set<int>           g_safeFull;           // (190) slots whose full pass Safe Mode held back (main thread)
     std::atomic<bool>       g_keepClothes{ true };
     std::shared_mutex       g_keepMutex;
@@ -68,6 +70,7 @@ namespace LF::detail
     std::atomic<std::uint64_t> g_openInvKey{ 0 };     // NG (user): Open Inventory hotkey, same layout
     std::atomic<std::uint64_t> g_nearbyWinKey{ 0 };   // NG (user): Nearby Actors Window hotkey, same layout
     std::atomic<std::uint64_t> g_equipKey{ VK_CONTROL };  // NG 1.5.5 (user): Inventory Equip Toggle, same layout; Ctrl by default
+    std::atomic<std::uint64_t> g_safeKey{ kSafeKeyDefault };  // (203, user): Safe Mode hold key, same layout; Alt + R by default
     std::shared_ptr<const Lists> g_lists = std::make_shared<Lists>();
 
     std::atomic<bool>     g_inGame{ false };

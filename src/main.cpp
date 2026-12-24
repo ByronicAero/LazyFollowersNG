@@ -96,7 +96,7 @@ namespace
             }
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
-            LF::OnLeaveGame();
+            LF::OnLeaveGame(Hotkey::SafeModeHeld());
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
             // NG (SKSE source, Hooks_SaveLoad.cpp): the message's data is the load's result - a failed load is not
@@ -108,7 +108,7 @@ namespace
             }
             break;
         case SKSE::MessagingInterface::kNewGame:
-            LF::OnNewGame();
+            LF::OnNewGame(Hotkey::SafeModeHeld());
             break;
         case SKSE::MessagingInterface::kSaveGame:
             LF::OnGameSaved();

@@ -831,7 +831,7 @@ namespace LF::detail
             return;
         }
         // (190, user: Safe Mode) the follower is there and keeps its settings, but no race / preset / Erin preset goes on
-        if (g_safeMode.load()) {
+        if (g_safeMode.load() || g_safeForced.load()) {
             Out(std::format("{} - Safe Mode is on: no preset pass", s.name));
             if (a_full) {
                 g_safeFull.insert(a_slot);  // the full one is made up for when Safe Mode goes off (SetSafeMode)

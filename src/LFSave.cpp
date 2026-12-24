@@ -270,6 +270,8 @@ namespace LF::detail
         j["NearbyWindowKey"] = { { "VirtualKey", nearbyWin.vk }, { "Mods", nearbyWin.mods } };
         const auto equipKey = EquipKey();
         j["EquipKey"] = { { "VirtualKey", equipKey.vk }, { "Mods", equipKey.mods } };
+        const auto safeKey = SafeKey();
+        j["SafeModeKey"] = { { "VirtualKey", safeKey.vk }, { "Mods", safeKey.mods } };
         Files::WriteJson(Files::SettingsFile(), j);
     }
 
@@ -281,7 +283,7 @@ namespace LF::detail
         }
         for (auto [name, store] : { std::pair{ "OpenWindowKey", &g_openKey }, std::pair{ "SummonKey", &g_summonKey }, std::pair{ "SummonAllKey", &g_summonAllKey }, std::pair{ "StoreKey", &g_storeKey },
                                      std::pair{ "SavePresetKey", &g_savePresetKey }, std::pair{ "OpenInventoryKey", &g_openInvKey },
-                                     std::pair{ "NearbyWindowKey", &g_nearbyWinKey }, std::pair{ "EquipKey", &g_equipKey } }) {
+                                     std::pair{ "NearbyWindowKey", &g_nearbyWinKey }, std::pair{ "EquipKey", &g_equipKey }, std::pair{ "SafeModeKey", &g_safeKey } }) {
             if (auto v = Files::Find(a_j, name); v && v->is_object()) {
                 KeyBinding k;
                 if (auto vk = Files::Find(*v, "VirtualKey"); vk && vk->is_number_unsigned()) {
@@ -822,10 +824,28 @@ namespace LF::detail
 
     // ---- Keep in New Games (NG, user: back, but only once RaceMenu is closed - "sometimes it bugs out") ----
 
+    // (203) A kept follower of the file (not a real NPC) is a follower in this game: same name + preset, or same slot and one of them.
+    static bool KeptIsBack(const Files::NPCData& a_n)
+    {
+        std::lock_guard lock(g_lock);
+        for (int i = 0; i < static_cast<int>(g_slots.size()); ++i) {
+            const auto& s = g_slots[i];
+            if (s.real || !s.Active()) {
+                continue;
+            }
+            const bool name = s.name == a_n.presetName, preset = s.preset == PresetKey(a_n.preset);
+            if ((name && preset) || (i == a_n.slotId && (name || preset))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // The followers with Keep in New Game ticked -> LazyFollowersNGKeep.json (LazyFollowersNPC.json's layout).
     // A taken-over real NPC (e.g. Sofia) gets "RealNPC": true - a new game takes it over again (RestoreKept).
     // (190) "Waiting": true = a kept NPC that did not come back in a new game (its voice mod off, no free entry): it
     // stays in the file for the next new game until it is a follower again - then its own Keep box decides.
+    // (203) Also every kept follower Safe Mode left out of a new game (HoldKept).
     // Nothing ticked and no file yet: no file written. Main thread.
     void WriteKeepFile()
     {
@@ -861,7 +881,11 @@ namespace LF::detail
             for (auto& [key, value] : old->items()) {
                 auto flag = Files::Find(value, "Waiting");
                 auto who = Files::Find(value, "Actor");
-                if (flag && flag->is_boolean() && flag->get<bool>() && !(who && who->is_string() && back.contains(who->get<std::string>()))) {
+                if (!flag || !flag->is_boolean() || !flag->get<bool>()) {
+                    continue;
+                }
+                const auto d = value.contains("RealNPC") ? std::nullopt : Files::NPCFromJson(value);
+                if (d ? !KeptIsBack(*d) : !(who && who->is_string() && back.contains(who->get<std::string>()))) {
                     j["NPC" + std::to_string(n + waiting++)] = value;
                 }
             }
@@ -876,6 +900,47 @@ namespace LF::detail
         }
     }
 
+    // (203) One entry of the keep file as the Followers page's list shows and finds it.
+    KeptFollower KeptEntry(const nlohmann::json& a_value)
+    {
+        const auto text = [&](const char* a_key) {
+            const auto v = Files::Find(a_value, a_key);
+            return v && v->is_string() ? v->get<std::string>() : std::string{};
+        };
+        KeptFollower k{ text("PresetName"), text("Preset"), text("Actor") };
+        if (const auto v = Files::Find(a_value, "slotId"); v && v->is_number_integer()) {
+            k.slot = v->get<int>();
+        }
+        return k;
+    }
+
+    // (203, user: "Hold them back") A new game in Safe Mode: the kept followers don't come, not even without their look (one can
+    // crash the game by itself). Each is marked "Waiting", so this game's saves leave it in the file for the next new game.
+    void HoldKept()
+    {
+        auto j = Files::ReadJson(Files::KeepFile());
+        if (!j || !j->is_object()) {
+            return;
+        }
+        std::vector<KeptFollower> held;
+        for (auto& [key, value] : j->items()) {
+            if (value.is_object()) {
+                value["Waiting"] = true;
+                held.push_back(KeptEntry(value));
+            }
+        }
+        if (held.empty()) {
+            return;
+        }
+        if (!Files::WriteJson(Files::KeepFile(), *j)) {
+            logger::warn("Keep in New Game: couldn't save {} - the list isn't changed in this game", Files::KeepFile().string());
+            g_keepPending = true;  // no save of this game writes the list over
+        }
+        logger::info("Keep in New Game: Safe Mode is on - {} followers held back, they stay on the list for the next new game", held.size());
+        std::lock_guard lock(g_lock);
+        g_keptHeld = std::move(held);
+    }
+
     // The kept followers -> their slots (each: enable, gear, full preset), then the player's face refresh
     // that ends every pass. Main thread, new game only.
     void RestoreKept()
@@ -883,6 +948,7 @@ namespace LF::detail
         auto j = Files::ReadJson(Files::KeepFile());
         int  n = 0;
         if (j) {
+            bool                                          waited = false;  // (203) one that was held back is here now
             std::vector<int>                              used;
             std::vector<std::pair<Files::NPCData, bool>> reals;  // + Pre Summon
             for (auto& [key, value] : j->items()) {
@@ -894,9 +960,20 @@ namespace LF::detail
                     reals.emplace_back(std::move(*d), summon);
                     continue;
                 }
-                if (!d || d->slotId < 0 || d->slotId >= g_lfCount || std::find(used.begin(), used.end(), d->slotId) != used.end()) {
+                if (!d || d->slotId < 0 || d->slotId >= g_lfCount) {
                     continue;
                 }
+                // (203) its slot went to another kept follower (made in a game this one was held back from): the next free one
+                for (int i = 0; i < g_lfCount && std::find(used.begin(), used.end(), d->slotId) != used.end(); ++i) {
+                    if (std::find(used.begin(), used.end(), i) == used.end()) {
+                        d->slotId = i;
+                    }
+                }
+                if (std::find(used.begin(), used.end(), d->slotId) != used.end()) {
+                    logger::warn("Keep in New Game: {} couldn't come back (no free slot)", d->presetName);
+                    continue;
+                }
+                waited = waited || value.contains("Waiting");
                 used.push_back(d->slotId);
                 Out(std::format("Keep in New Game: {} -> follower {}", d->presetName, d->slotId + 1));
                 ApplyNPCData(d->slotId, *d, summon);
@@ -913,6 +990,8 @@ namespace LF::detail
             // the player). Its kept worn gear is put on it a few seconds later (after the take-over's gear swap).
             if (!reals.empty()) {
                 Files::WriteJson(Files::KeepFile(), *j);
+            }
+            if (!reals.empty() || waited) {
                 After(20.0f, []() {
                     if (g_inGame.load() && !g_keepPending.load()) {
                         WriteKeepFile();  // (190) those that are back wait no longer
@@ -987,6 +1066,10 @@ namespace LF::detail
                 return;
             }
             g_keepPending = false;
+            if (g_safeMode.load() || g_safeForced.load()) {
+                HoldKept();
+                return;
+            }
             RestoreKept();
         });
     }
@@ -1000,6 +1083,9 @@ namespace LF::detail
     {
         if (!g_inGame.load()) {
             return;
+        }
+        if (g_safeMode.load() || g_safeForced.load()) {
+            return;  // (203) Safe Mode didn't put the slots' races on: the ones shown now are not edits
         }
         bool keep = false;
         for (int i = 0; i < static_cast<int>(g_slots.size()); ++i) {

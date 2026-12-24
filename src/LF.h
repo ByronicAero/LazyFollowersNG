@@ -162,9 +162,9 @@ namespace LF
     void ForEachFollowerPreset(const std::function<void(RE::FormID, const std::string&, const std::string&)>& a_fn);
     void RegisterCosave();     // SKSEPluginLoad
     void OnGameLoaded();       // kPostLoadGame / kNewGame
-    void OnNewGame();          // kNewGame: OnGameLoaded + Keep in New Games waits for RaceMenu to close
+    void OnNewGame(bool a_safe);  // a_safe as in OnLeaveGame; kNewGame: OnGameLoaded + Keep in New Games waits for RaceMenu to close
     void OnGameSaved();        // kSaveGame: Keep in New Games file
-    void OnLeaveGame();        // kPreLoadGame
+    void OnLeaveGame(bool a_safe);  // kPreLoadGame; a_safe: the Safe Mode key is held (203)
     void InitErin();           // kPostPostLoad: the Erin race's interface (MuErinRace.dll), for Erin Preset
     bool InGame();
 
@@ -216,6 +216,17 @@ namespace LF
     bool HasShowRaceMenuNPC();   // (192, user): ShowRaceMenu NPC is installed - its inventory options / hotkeys are used, ours are off
     bool SafeMode();             // (190, user): followers come back without their presets (default off); also set from the main menu
     void SetSafeMode(bool a_on);
+    // (203, user) A Keep in New Game follower that Safe Mode left out of this new game; the values find it in the keep file.
+    struct KeptFollower
+    {
+        std::string name;
+        std::string preset;     // as in the file
+        std::string actor;      // its "Actor" value
+        int         slot = -1;  // its "slotId"
+    };
+    std::vector<KeptFollower> KeptHeldBack();
+    void ForgetKept(const KeptFollower& a_who);  // off the list: it doesn't come back in the next new game
+    bool SafeModeForced();       // (203, user): on for this load only, its key was held (the option itself stays off)
     bool AutoEquip();
     void SetAutoEquip(bool a_on);
     bool IncludeEquipment();   // NG (user): Copy Kit copies the worn armor / weapons too (default on)
@@ -264,6 +275,9 @@ namespace LF
     void       SetNearbyWindowKey(KeyBinding a_key);
     KeyBinding EquipKey();          // NG 1.5.5 (user): Inventory Equip Toggle - held while clicking in an NPC's trade window (Ctrl default)
     void       SetEquipKey(KeyBinding a_key);
+    KeyBinding SafeKey();           // (203, user): held while a save loads = Safe Mode for that load (Alt + R default)
+    KeyBinding SafeKeyDefault();
+    void       SetSafeKey(KeyBinding a_key);
     void       LoadEarlySettings();  // kPostLoad: the hotkey + table widths from the settings file (no game needed)
 
     // ---- follower actions (queued to the main thread) ----

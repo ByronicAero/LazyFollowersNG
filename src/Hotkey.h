@@ -17,7 +17,8 @@ namespace Hotkey
         kSavePreset,
         kOpenInventory,  // NG (user): the inventory of the actor ticked in Settings > Nearby Actors
         kNearbyWindow,   // NG (user): opens / closes the Nearby Actors window
-        kEquipKey        // NG 1.5.5 (user): held while clicking in an NPC's trade window (never fires on its own)
+        kEquipKey,       // NG 1.5.5 (user): held while clicking in an NPC's trade window (never fires on its own)
+        kSafeMode        // (203, user): held while a save starts to load / a new game starts = Safe Mode for it (never fires on its own)
     };
 
     void        Start();                               // kPostLoad: starts the key reader thread
@@ -26,5 +27,6 @@ namespace Hotkey
     bool        Capturing();                           // waiting for a key (any of them)
     bool        Capturing(Key a_key);                  // waiting for a key for a_key
     std::string Name(const LF::KeyBinding& a_binding); // "Ctrl + F7", "(none)"
+    bool        SafeModeHeld();                        // the Safe Mode key is held (or was, less than 1.5 s ago)
     void        FixShared();                           // in game: a key on several hotkeys stays only on the first row
 }

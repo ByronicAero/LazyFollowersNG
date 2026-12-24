@@ -138,6 +138,8 @@ namespace LF::detail
     extern std::atomic<bool> g_fullInvPlayer;
     extern std::atomic<bool> g_fullInvNpc;
     extern std::atomic<bool>       g_safeMode;
+    extern std::atomic<bool>       g_safeForced;
+    extern std::vector<KeptFollower> g_keptHeld;
     extern std::set<int>           g_safeFull;
     extern std::atomic<bool>       g_keepClothes;
     extern std::shared_mutex       g_keepMutex;
@@ -155,6 +157,8 @@ namespace LF::detail
     extern std::atomic<std::uint64_t> g_openInvKey;
     extern std::atomic<std::uint64_t> g_nearbyWinKey;
     extern std::atomic<std::uint64_t> g_equipKey;
+    constexpr std::uint64_t        kSafeKeyDefault = 'R' | (static_cast<std::uint64_t>(kModAlt) << 32);  // Alt + R
+    extern std::atomic<std::uint64_t> g_safeKey;
     extern std::shared_ptr<const Lists> g_lists;
     extern std::atomic<bool>     g_inGame;
     extern std::atomic<unsigned> g_generation;
@@ -651,6 +655,7 @@ namespace LF::detail
     Files::NPCData ToNPCData(int a_slot);
     void ApplyNPCData(int a_slot, const Files::NPCData& a_n, bool a_summon = false);
     void WriteKeepFile();
+    KeptFollower KeptEntry(const nlohmann::json& a_value);
     void RestoreKept();
     void TryRestoreKept(int a_tries);
     void RaceMenuClosed(std::string_view a_how = "changed in RaceMenu");
@@ -742,8 +747,8 @@ namespace LF
     void RegisterCosave();
     void InitErin();
     void OnGameLoaded();
-    void OnLeaveGame();
-    void OnNewGame();
+    void OnLeaveGame(bool a_safe);
+    void OnNewGame(bool a_safe);
     void OnGameSaved();
     void SetPreSummon(int a_slot, bool a_on);
     void SetKeep(int a_slot, bool a_on);
@@ -779,6 +784,9 @@ namespace LF
     void SetKeepClothes(bool a_on);
     bool HasShowRaceMenuNPC();
     bool SafeMode();
+    bool SafeModeForced();
+    std::vector<KeptFollower> KeptHeldBack();
+    void ForgetKept(const KeptFollower& a_who);
     void SetSafeMode(bool a_on);
     float ScanRadius();
     void SetScanRadius(float a_meters);
@@ -798,6 +806,9 @@ namespace LF
     void SetOpenInventoryKey(KeyBinding a_key);
     KeyBinding EquipKey();
     void SetEquipKey(KeyBinding a_key);
+    KeyBinding SafeKey();
+    KeyBinding SafeKeyDefault();
+    void SetSafeKey(KeyBinding a_key);
     KeyBinding NearbyWindowKey();
     void SetNearbyWindowKey(KeyBinding a_key);
     std::vector<float> NearbyWidths();

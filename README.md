@@ -4,7 +4,7 @@ A rewrite of [Lazy Followers](https://www.nexusmods.com/skyrimspecialedition/mod
 
 It comes with its own updated copy of `LazyFollowers.esp` and uses the same files and folders as the original, so your presets, NPC files and config carry over.
 
-Version 1.5.10. Made and tested on Skyrim **AE 1.6.1170**, and also tested on **SE 1.5.97** and **AE 1.7.104**.
+Version 1.5.11. Made and tested on Skyrim **AE 1.6.1170**, and also tested on **SE 1.5.97** and **AE 1.7.104**.
 
 ## Requirements
 
@@ -59,6 +59,8 @@ You **don't** need the original Lazy Followers, since this mod brings its own es
     - Saving under a name you already used overwrites that preset. If you edited it with ShowRaceMenu NPC, that edit is replaced too, and you're told before you save. Press Apply Settings to see the new look on your follower.
   - RaceMenu Mode, behaviour options, Config / NPC files and logging. RaceMenu Mode decides what a preset brings over, and you add the numbers up: 1 overlays, 2 body, 4 bone sizes like head size and height, 8 skin. The default 11 is the original mod's and leaves out bone sizes. Set it to 15 to get everything.
   - Safe Mode (off by default): followers come back without their presets. Use it when a save or a new game crashes because of a follower's look. You can turn it on at the main menu before loading, and everyone gets their look back when you turn it off.
+    - Followers with Keep in New Game don't come into a new game you start in Safe Mode. They stay on the list for your next new game. The Followers page shows who was left out; right-click one to take it off the list.
+    - Or hold Alt + R, load the save or start a new game, and let go once the loading screen shows. That's Safe Mode for that game only: the box is ticked and greyed out until you load again. You can change the key under Hotkeys. With ShowRaceMenu NPC, this also keeps looks you edited there off your followers. Its own Safe Mode key (Alt + F) covers the other NPCs.
   - Keep Clothes (on by default): followers keep wearing what you left them in. The game stops putting the best clothes they carry back on when they load in, change area or get summoned (also after Storage). Outfit manager mods that dress followers themselves still work as usual.
   - Presets: one table with all your RaceMenu presets. Search it and tick as many as you like. Right-click to Hide (renames the .jslot, .dds and .nif to .hidden, nothing gets deleted), Unhide or Delete. Hidden ones are greyed out. ShowRaceMenu NPC's working files (`SRMNPC_...`) aren't listed here or in the Preset list, and their files are never touched.
   - Hotkeys (each with Clear, one key each):
@@ -69,6 +71,7 @@ You **don't** need the original Lazy Followers, since this mod brings its own es
     - open the ticked actor's inventory (an NPC's as a trade window, your own as normal; press it again to close it)
     - open Nearby Actors in its own window
     - send the follower you're looking at to Storage
+    - Safe Mode (Alt + R by default, with a Reset button): hold it while loading a save or starting a new game
 
 Stats, Combat Styles and Settings have a search box at the top.
 

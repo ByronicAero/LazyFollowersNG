@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(LazyFollowersNG VERSION 1.5.10 LANGUAGES CXX)  # -> LazyFollowersNG.dll
+project(LazyFollowersNG VERSION 1.5.11 LANGUAGES CXX)  # -> LazyFollowersNG.dll
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -37,7 +37,7 @@ add_commonlibsse_plugin(
     ${PROJECT_NAME}
     NAME "Lazy Followers NG"
     AUTHOR "Byronic"
-    VERSION 1.5.10
+    VERSION 1.5.11
     USE_ADDRESS_LIBRARY
     SOURCES
         src/main.cpp

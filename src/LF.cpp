@@ -258,8 +258,21 @@ namespace LF
         KeepLoop();  // (150) Keep Clothes follower list, now and once a second
     }
 
-    void OnLeaveGame()
+    // (203, user: "a hold key") The Safe Mode key is held as a save starts to load or a new game starts: no looks, and no
+    // Keep in New Game followers (HoldKept), until the next one.
+    static void SetForcedSafe(bool a_on)
     {
+        g_safeForced = a_on;
+        std::lock_guard lock(g_lock);
+        g_keptHeld.clear();
+        if (a_on) {
+            logger::info("The Safe Mode key was held - Safe Mode for this game, until the next load");
+        }
+    }
+
+    void OnLeaveGame(bool a_safe)
+    {
+        SetForcedSafe(a_safe);
         g_inGame = false;
         g_keepPending = false;
         ++g_generation;
@@ -267,8 +280,9 @@ namespace LF
 
     // NG (user): a new game is set up like a load; followers in the keep file (Keep in New Game ticked at the last
     // save) come back once RaceMenu has been closed (MenuSink).
-    void OnNewGame()
+    void OnNewGame(bool a_safe)
     {
+        SetForcedSafe(a_safe);  // (203) before the kept followers come back
         OnGameLoaded();
         g_keepPending = false;
         auto       j = Files::ReadJson(Files::KeepFile());
@@ -561,6 +575,44 @@ namespace LF
 
     bool SafeMode() { return g_safeMode.load(); }
 
+    bool SafeModeForced() { return g_safeForced.load(); }
+
+    std::vector<KeptFollower> KeptHeldBack()
+    {
+        std::lock_guard lock(g_lock);
+        return g_keptHeld;
+    }
+
+    // (203, user) The Followers page's list of held-back followers, right-click: this one off the keep file, the others stay.
+    void ForgetKept(const KeptFollower& a_who)
+    {
+        OnMain([a_who]() {
+            const auto same = [&](const KeptFollower& a_k) {
+                return a_k.name == a_who.name && a_k.preset == a_who.preset && a_k.actor == a_who.actor && a_k.slot == a_who.slot;
+            };
+            auto j = Files::ReadJson(Files::KeepFile());
+            if (!j || !j->is_object()) {
+                return;
+            }
+            for (auto it = j->begin(); it != j->end(); ++it) {
+                const auto flag = Files::Find(it.value(), "Waiting");
+                if (flag && flag->is_boolean() && flag->get<bool>() && same(KeptEntry(it.value()))) {
+                    j->erase(it);
+                    break;
+                }
+            }
+            if (!Files::WriteJson(Files::KeepFile(), *j)) {
+                logger::warn("Keep in New Game: couldn't save {} - {} is still on the list", Files::KeepFile().string(), a_who.name);
+                return;
+            }
+            logger::info("Keep in New Game: {} taken off the list", a_who.name);
+            std::lock_guard lock(g_lock);
+            if (const auto it = std::find_if(g_keptHeld.begin(), g_keptHeld.end(), same); it != g_keptHeld.end()) {
+                g_keptHeld.erase(it);
+            }
+        });
+    }
+
     // (190, user: "a Safe Mode toggle") On: no pass puts a race / preset / Erin preset on a follower (RefreshAppearance).
     // Off again: every follower that is out gets its look. At the main menu only this one value is changed in the file:
     // the settings there are not the game's yet (SaveSettings would write the defaults).
@@ -742,6 +794,20 @@ namespace LF
     void SetEquipKey(KeyBinding a_key)
     {
         g_equipKey = static_cast<std::uint64_t>(a_key.vk) | (static_cast<std::uint64_t>(a_key.mods) << 32);
+        SaveSettings();
+    }
+
+    KeyBinding SafeKey()
+    {
+        const auto v = g_safeKey.load();
+        return { static_cast<std::uint32_t>(v & 0xFFFFFFFF), static_cast<std::uint32_t>(v >> 32) };
+    }
+
+    KeyBinding SafeKeyDefault() { return { static_cast<std::uint32_t>(kSafeKeyDefault & 0xFFFFFFFF), static_cast<std::uint32_t>(kSafeKeyDefault >> 32) }; }
+
+    void SetSafeKey(KeyBinding a_key)
+    {
+        g_safeKey = static_cast<std::uint64_t>(a_key.vk) | (static_cast<std::uint64_t>(a_key.mods) << 32);
         SaveSettings();
     }
 

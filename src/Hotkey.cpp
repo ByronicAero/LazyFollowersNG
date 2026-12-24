@@ -9,6 +9,7 @@
 // actor ticked in Settings > Nearby Actors (Menu::OpenPickedInventory), Nearby Actors Window opens / closes that window
 // (Menu::ToggleNearbyWindow). One key per hotkey: binding a key takes it away from any other hotkey. Binding: a Settings key button starts a
 // capture; the next key pressed (with the Ctrl / Shift / Alt held then) is bound, Esc cancels.
+// (203) Safe Mode (Alt + R by default) is only held: main.cpp asks SafeModeHeld when a save starts to load or a new game starts.
 
 #include "Hotkey.h"
 
@@ -82,6 +83,10 @@ namespace Hotkey
             return !ui->GameIsPaused();
         }
 
+        std::atomic<std::int64_t> g_safeHeldAt{ 0 };  // (203) when the Safe Mode key was last seen held (NowMs), 0 = never
+
+        std::int64_t NowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
         std::array<bool, 256> g_prev{};  // poll thread only: last poll's key states
 
         // Every hotkey, in the Settings page's row order: its name and where it is stored.
@@ -101,6 +106,7 @@ namespace Hotkey
             { Key::kOpenInventory, "Open NPC Inventory", LF::OpenInventoryKey, LF::SetOpenInventoryKey },
             { Key::kNearbyWindow, "Nearby Actors Window", LF::NearbyWindowKey, LF::SetNearbyWindowKey },
             { Key::kEquipKey, "Inventory Equip Toggle", LF::EquipKey, LF::SetEquipKey },  // NG 1.5.5: held key, read by LF.cpp
+            { Key::kSafeMode, "Safe Mode", LF::SafeKey, LF::SetSafeKey },  // (203) last: a key the user already gave to another row stays there
         };
 
         bool Same(const LF::KeyBinding& a_a, const LF::KeyBinding& a_b) { return a_a.vk == a_b.vk && a_a.mods == a_b.mods; }
@@ -138,20 +144,21 @@ namespace Hotkey
             const auto            savePreset = LF::SavePresetKey();
             const auto            openInv = LF::HasShowRaceMenuNPC() ? LF::KeyBinding{} : LF::OpenInventoryKey();  // (192) its own hotkey is used then
             const auto            nearbyWin = LF::NearbyWindowKey();
+            const auto            safe = LF::SafeKey();
             const bool            capturing = g_capturing.load();
             if (capturing) {
                 for (int vk = 1; vk < 256; ++vk) {
                     now[vk] = (GetAsyncKeyState(vk) & 0x8000) != 0;
                 }
             } else {
-                if (!Usable(open) && !Usable(summon) && !Usable(summonAll) && !Usable(store) && !Usable(savePreset) && !Usable(openInv) && !Usable(nearbyWin)) {
+                if (!Usable(open) && !Usable(summon) && !Usable(summonAll) && !Usable(store) && !Usable(savePreset) && !Usable(openInv) && !Usable(nearbyWin) && !Usable(safe)) {
                     g_prev.fill(false);
                     return;
                 }
                 for (int vk : { VK_CONTROL, VK_SHIFT, VK_MENU }) {
                     now[vk] = (GetAsyncKeyState(vk) & 0x8000) != 0;
                 }
-                for (const auto& b : { open, summon, summonAll, store, savePreset, openInv, nearbyWin }) {
+                for (const auto& b : { open, summon, summonAll, store, savePreset, openInv, nearbyWin, safe }) {
                     if (Usable(b)) {
                         now[b.vk] = (GetAsyncKeyState(static_cast<int>(b.vk)) & 0x8000) != 0;
                     }
@@ -193,6 +200,9 @@ namespace Hotkey
                     g_prev.fill(true);  // capture over: the key just bound must be released before it can fire
                 }
                 return;
+            }
+            if (Usable(safe) && now[safe.vk] && HeldMods(now) == safe.mods) {
+                g_safeHeldAt = NowMs();
             }
             auto pressed = [&](const LF::KeyBinding& a_b) { return Usable(a_b) && now[a_b.vk] && !g_prev[a_b.vk] && HeldMods(now) == a_b.mods; };
             const bool openPressed = pressed(open);
@@ -244,12 +254,18 @@ namespace Hotkey
                 }
             }
         }).detach();
-        logger::info("Hotkey reader started (Open Window: {}, Summon Follower: {}, Summon All: {}, Storage: {}, Save Player Preset: {}, Open NPC Inventory: {}, Nearby Actors Window: {}, Inventory Equip Toggle: {})",
+        logger::info("Hotkey reader started (Open Window: {}, Summon Follower: {}, Summon All: {}, Storage: {}, Save Player Preset: {}, Open NPC Inventory: {}, Nearby Actors Window: {}, Inventory Equip Toggle: {}, Safe Mode: {})",
             Name(LF::OpenWindowKey()), Name(LF::SummonKey()), Name(LF::SummonAllKey()), Name(LF::StoreKey()), Name(LF::SavePresetKey()), Name(LF::OpenInventoryKey()),
-            Name(LF::NearbyWindowKey()), Name(LF::EquipKey()));
+            Name(LF::NearbyWindowKey()), Name(LF::EquipKey()), Name(LF::SafeKey()));
         if (LF::HasShowRaceMenuNPC()) {
             logger::info("ShowRaceMenu NPC is installed: its Open NPC Inventory and Inventory Equip Toggle hotkeys are used, ours are off");
         }
+    }
+
+    bool SafeModeHeld()
+    {
+        const auto at = g_safeHeldAt.load();
+        return at != 0 && NowMs() - at < 1500;
     }
 
     // NG (user): a settings file from before "one key per hotkey" can give one key to several hotkeys - the first row

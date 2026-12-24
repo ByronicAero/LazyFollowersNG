@@ -939,6 +939,38 @@ namespace Menu
             const auto& lists = *snap.lists;
             if (LF::SafeMode()) {
                 TextColored(kWarnOrange, "Safe Mode is on. Presets aren't put on until you turn it off in Settings.");
+            } else if (LF::SafeModeForced()) {  // (203)
+                TextColored(kWarnOrange, "Forced Safe Mode is on. Presets aren't put on until you load again.");
+            }
+            if (const auto kept = LF::KeptHeldBack(); !kept.empty()) {  // (203, user)
+                const int held = static_cast<int>(kept.size());
+                PushTextWrapPos(0.0f);
+                TextColored(kWarnOrange, "Safe Mode kept %d Keep in New Game follower%s out of this game. They're still on the list for your next new game.", held,
+                    held == 1 ? "" : "s");
+                PopTextWrapPos();
+                Section("Left Out", "Keep in New Game followers Safe Mode kept out of this game.\nRight-click one to take it off the list, so it doesn't come back in your next new game.", false);
+                int remove = -1;
+                if (BeginListTable("##leftout", 1, kept.size(), GetTextLineHeight(), 320.0f)) {
+                    TableSetupColumn("Follower", ImGuiTableColumnFlags_WidthFixed, 320.0f);
+                    TableHeadersRow();
+                    for (int i = 0; i < held; ++i) {
+                        PushID(i);
+                        TableNextRow();
+                        TableSetColumnIndex(0);
+                        Selectable((kept[i].name.empty() ? kept[i].preset : kept[i].name).c_str(), false, ImGuiSelectableFlags_SpanAllColumns);
+                        if (BeginPopupContextItem("##rowmenu")) {
+                            if (Selectable("Take off the list")) {
+                                remove = i;
+                            }
+                            EndPopup();
+                        }
+                        PopID();
+                    }
+                    EndTable();
+                }
+                if (remove >= 0) {
+                    LF::ForgetKept(kept[remove]);
+                }
             }
 
             Section("Follower", nullptr, false);
@@ -1961,7 +1993,8 @@ namespace Menu
         }
 
         // A Hotkey section row: the key button (click, then press a key) + Clear (no key, greyed when none). (194, user) no Reset.
-        void HotkeyRow(const char* a_label, const char* a_tip, Hotkey::Key a_which, LF::KeyBinding a_key, void (*a_set)(LF::KeyBinding))
+        void HotkeyRow(const char* a_label, const char* a_tip, Hotkey::Key a_which, LF::KeyBinding a_key, void (*a_set)(LF::KeyBinding),
+            const LF::KeyBinding* a_default = nullptr)  // (203) a_default: with a Reset button back to this key
         {
             if (!BeginRow(a_label, a_tip)) {
                 return;
@@ -1988,6 +2021,19 @@ namespace Menu
             EndDisabled();
             if (a_key.IsSet() && IsItemHovered()) {
                 SolidTooltip("No key");
+            }
+            if (a_default) {
+                const bool isDefault = !capturing && a_key.vk == a_default->vk && a_key.mods == a_default->mods;
+                NextToWidth(kResetWidth);
+                BeginDisabled(isDefault);
+                if (Button("Reset###keyReset", ImVec2{ kResetWidth, 0.0f })) {  // own ID: the Safe Mode box's row has the same name
+                    Hotkey::CancelCapture();
+                    a_set(*a_default);
+                }
+                EndDisabled();
+                if (!isDefault && IsItemHovered()) {
+                    SolidTooltip("%s", std::format("Back to {}", Hotkey::Name(*a_default)).c_str());
+                }
             }
             EndRowNoReset();
         }
@@ -2240,8 +2286,23 @@ namespace Menu
         // never gets to the page otherwise).
         void SafeModeRow()
         {
-            FlagRow("Safe Mode", "Followers come back without their presets. Use it when a save or a new game\ncrashes because of a follower's look. You can turn it on at the main menu, before loading.\nTurn it off to give everyone their look back.",
-                LF::SafeMode(), LF::SetSafeMode, false);
+            constexpr const char* tip = "Followers come back without their presets. Use it when a save or a new game\ncrashes because of a follower's look. You can turn it on at the main menu, before loading.\nKeep in New Game followers stay out of a new game you start with it on.\nTurn it off to give everyone their look back.";
+            // (203, user: like ShowRaceMenu NPC) on by its key, for this load only: shown ticked and greyed out, the option stays off
+            if (LF::SafeModeForced() && !LF::SafeMode() && LF::InGame()) {
+                if (BeginRow("Safe Mode", tip)) {
+                    bool on = true;
+                    BeginDisabled(true);
+                    Checkbox("##v", &on);
+                    EndDisabled();
+                    EndRow(true);
+                    SameLine();
+                    PushTextWrapPos(0.0f);  // a narrow window: the next line instead of cut off
+                    TextColored(kWarnOrange, "Forced Safe Mode is on for this save because you held its hotkey. Load again to turn it off.");
+                    PopTextWrapPos();
+                }
+                return;
+            }
+            FlagRow("Safe Mode", tip, LF::SafeMode(), LF::SetSafeMode, false);
         }
 
         void __stdcall RenderSettings()
@@ -2380,6 +2441,9 @@ namespace Menu
             EndDisabled();
             HotkeyRow("Nearby Actors Window", "Opens Nearby Actors in its own small window.",
                 Hotkey::Key::kNearbyWindow, LF::NearbyWindowKey(), LF::SetNearbyWindowKey);
+            const auto safeDefault = LF::SafeKeyDefault();
+            HotkeyRow("Safe Mode", "Can't load a save or start a new game? Hold this, then load or start it.\nKeep holding until the loading screen shows. Followers come back without their presets until you load again.\nKeep in New Game followers stay out of that new game. Nothing is lost.",
+                Hotkey::Key::kSafeMode, LF::SafeKey(), LF::SetSafeKey, &safeDefault);  // (203, user)
 
             Section("Logging");
             // NG (user): a toggle instead of the Logging Mode drop-down. On = everything in the log file (global 1),
